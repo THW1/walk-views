@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 # === CONTEXT ===
-# Purpose:     Run the whole page in a browser against stand-in services (check 5 of DESIGN-v1),
-#              at phone and desktop width; writes screenshots to the folder given as argument.
-# Decisions:   Services are answered here, so the test needs no network and does not burden the
-#              donated servers. Times = straight distance * 1.3 at 1.4 m/s.
+# Purpose:     Run the whole page in a browser against stand-in services (no network needed),
+#              at phone and desktop width, then one check per fault found so far; writes screenshots to the folder given as argument.
+# Decisions:   Services are answered here, so results repeat and the donated servers are spared.
+#              Times = straight distance * 1.3 at 1.4 m/s.
 #              The maps are caught by wrapping maplibregl.Map, so app.js needs no test hook.
 # Constraints: pip install playwright; uses installed Chrome (CHROME=/path) with software WebGL.
-# Limitations: No real map tiles; the map background stays plain.
+#              Runs without a window; PWDEBUG=1 shows it step by step.
+# Limitations: No real map tiles (the map is one plain colour) and no Safari; touch is simulated in Chrome.
 # Tests:       python3 tools/test_page.py [screenshot folder]
 # === END CONTEXT ===
 import base64, functools, http.server, json, math, os, sys, threading, time
@@ -315,6 +316,7 @@ def check_mouse_needs_no_key(open_, go):
 
 def stored(page): return [p["name"] for p in json.loads(page.evaluate("localStorage.getItem('walk-views')"))["places"]]
 
+# CTX: Runs every function called check_*; a new check needs no registration.
 def checks(browser, base):
     failed = 0
     for name, check in [(n, f) for n, f in globals().items() if n.startswith("check_")]:

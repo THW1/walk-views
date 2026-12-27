@@ -10,11 +10,12 @@
 // Invariants:  Points are {lat, lon}; coordinates in shapes are [lon, lat] as in GeoJSON.
 // Tests:       node --test tools/test_core.js
 // Limitations: Flat plane is good to 0.5 % within 5 km; not meant for longer distances.
+//              A reach area crossing the 180th meridian has not been tried.
 // === END CONTEXT ===
 const R = 6371008.8;                       // mean Earth radius in m
 const C = 40075016.686;                    // equator in m, as used by the web Mercator tiles
 const rad = Math.PI / 180;
-export const SAME = 0.15;                  // up to this time difference two walks count as alike (a guess, see DESIGN 5)
+export const SAME = 0.15;                  // up to this time difference two walks count as alike (a guess, to be corrected after use)
 export const DEFAULT_LIMIT = 25;           // minutes
 export const MAX_PLACES = 50;
 
@@ -63,6 +64,9 @@ export function decodeLine(text) {
   return line;
 }
 
+// CTX: Decides the headline and which walk is drawn.
+// Used-by: site/app.js::headline (`kind` is also the key of the sentence in site/lang/en.js), site/app.js::update (`closest`)
+// Invariant: SAME and the choice of the best place use the same measure, or a place within the limit can lose.
 // time in seconds; places [{name, time}], time null = not reachable on foot.
 // places of the answer: the ones to name, short to long; closest: the one to draw.
 export function matchWalk(time, places) {
@@ -78,6 +82,9 @@ export function matchWalk(time, places) {
   return { kind: 'longer', places: [lower], closest: best, factor: time / lower.time };
 }
 
+// CTX: One format for backup files and for the browser's storage; v is its version.
+// Used-by: site/app.js::readStored, site/app.js::store
+// Invariant: input may be hostile (a file from anywhere): only known fields pass, names stay plain text.
 export const makeBackup = ({ home, places, limit }) => JSON.stringify({ v: 1, home, places, limit }, null, 1);
 
 export function parseBackup(text) {

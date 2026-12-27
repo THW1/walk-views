@@ -1,5 +1,5 @@
 // === CONTEXT ===
-// Purpose:   Tests for the pure calculations in site/core.js (checks 1-4 of DESIGN-v1).
+// Purpose:   Tests for the pure calculations in site/core.js.
 // Decisions: The true distance is an independent haversine written here, so a shared mistake
 //            in core.js cannot confirm itself.
 // Tests:     node --test tools/test_core.js

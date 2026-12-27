@@ -11,6 +11,8 @@
 //              Hosts here must also be listed in the Content-Security-Policy of index.html.
 // Invariants:  To use an own Valhalla server, VALHALLA (and the policy) is all that changes.
 // Related:     app.js calls this; line decoding is in core.js.
+// Limitations: The limit holds per open page. Nominatim counts all users of an app together, so many
+//              visitors at once would exceed it.
 // === END CONTEXT ===
 import { decodeLine, Problem, toLocal } from './core.js';
 
@@ -24,7 +26,9 @@ const queues = {};
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // Resolves to undefined when the answer is no longer wanted.
-// service: 'routing' or 'search', the first half of the keys of its messages in lang/*.js
+// CTX: The only place that calls fetch. service is 'routing' or 'search' and builds the message keys <service>Down,
+// <service>Busy, <service>Error; a search for these keys in the code finds nothing.
+// Depends: site/lang/en.js:routingDown, site/lang/en.js:searchDown (and Busy, Error), site/index.html:connect-src
 function get(host, service, path, wanted = () => true) {
   const q = queues[host] ??= { tail: Promise.resolve(), last: -Infinity };
   const run = q.tail.then(async () => {

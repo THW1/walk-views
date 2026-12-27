@@ -59,6 +59,9 @@ const data = {};        // answers of the services by name: walk, times, match, 
 const asked = {};       // what each of them was asked for
 const problems = {};    // by cause: core.Problem
 
+// CTX: Reads and writes localStorage 'walk-views': the backup format plus `times` (walking times from home).
+// Depends: site/core.js::parseBackup (the same check for stored data and files), site/core.js::makeBackup
+// Invariant: a format change must still read what is stored; parseBackup throwing here means all places are lost.
 let lastText = null;    // the stored text as this tab last read or wrote it
 function readStored() {
   try {
@@ -93,6 +96,9 @@ function store() {
 // --- asking the services -----------------------------------------------------------------
 const id = p => `${p.lat},${p.lon}`;
 
+// CTX: Asks a service once per key. The key says what the answer is for, so a late answer to an old question is dropped.
+// Used-by: site/app.js::update   | Depends: site/services.js::get (drops waiting requests by the same `wanted`)
+// Invariant: a failed key stays asked, so nothing is retried by itself against donated servers; "Try again" forgets the key.
 function want(name, key, ask) {
   if (asked[name] === key) return;
   asked[name] = key;
@@ -421,6 +427,7 @@ function render() {
 
 // --- language ----------------------------------------------------------------------------
 // Fills in the fixed texts; everything else gets its words in render().
+// Depends: site/vendor/maplibre-gl.js (class maplibregl-mobile-message; MapLibre offers no way to change this text later)
 function renderTexts() {
   document.documentElement.lang = language();
   document.querySelectorAll('[data-t]').forEach(e => { e.textContent = t(e.dataset.t); });
