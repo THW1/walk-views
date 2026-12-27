@@ -46,6 +46,11 @@ test('moveShape handles nested polygon coordinates', () => {
   back[0].forEach((p, i) => p.forEach((v, k) => assert.ok(Math.abs(v - poly[0][i][k]) < 1e-9)));
 });
 
+test('offsets across the 180th meridian are short', () => {
+  const [x] = c.toLocal([-179.995, -17.8], { lat: -17.8, lon: 179.995 });
+  near(x, haversine([179.995, -17.8], [-179.995, -17.8]), 0.005);
+});
+
 test('decodes a line recorded from Valhalla', () => {
   const { trip } = JSON.parse(readFileSync(new URL('./fixtures/route_sample.json', import.meta.url)));
   const line = c.decodeLine(trip.legs[0].shape);
@@ -65,6 +70,10 @@ test('matching covers all cases', () => {
   assert.equal(long.factor.toFixed(1), '1.6');
   // 86 s is 14 % off, 115.5 s is 15.5 % off: the one within the limit must win
   assert.deepEqual(pick(c.matchWalk(100, [{ name: 'near', time: 86 }, { name: 'far', time: 115.5 }])), ['like', 'near']);
+  // the walk to draw is the closer one, whichever side it is on
+  assert.equal(c.matchWalk(1380, P).closest.name, 'B');
+  assert.equal(c.matchWalk(1560, P).closest.name, 'C');
+  assert.equal(long.closest.name, 'C');
   assert.equal(c.matchWalk(600, []).kind, 'none');
   assert.equal(c.matchWalk(600, [{ name: 'X', time: null }]).kind, 'none');
   assert.equal(c.matchWalk(0, P).kind, 'shorter');
@@ -87,6 +96,17 @@ test('backup files: round trip, and refusal of broken ones', () => {
   assert.equal(long.places[0].name.length, 80);
   assert.deepEqual(Object.keys(long.places[0]), ['name', 'lat', 'lon']);
   assert.equal(long.limit, 25);
+});
+
+test('home is always called Home, and points up to the edge of the map are kept', () => {
+  const text = JSON.stringify({ v: 1, home: { name: 'Some Street 1', lat: 53, lon: 10 }, places: [{ name: 'N', lat: 85.05, lon: 10 }] });
+  assert.equal(c.parseBackup(text).home.name, 'Home');
+  assert.equal(c.parseBackup(text).places.length, 1);
+});
+
+test('the limit is compared as shown', () => {
+  assert.equal(c.isOver(1506, 25), false);    // shown as 25 min
+  assert.equal(c.isOver(1535, 25), true);     // shown as 26 min
 });
 
 test('formatting', () => {

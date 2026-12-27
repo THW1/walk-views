@@ -7,6 +7,8 @@
 //              street maps on top of each other are unreadable.
 //              Markers are HTML with textContent: names come from OSM, files and the user.
 //              The example is never stored, so it cannot be mistaken for own data.
+//              Several tabs share one stored list: a tab takes over what another one wrote
+//              (sync) before it can write its own, older list back.
 // Constraints: Needs the global `maplibregl` (vendor/maplibre-gl.js, loaded before).
 //              localStorage may be missing or cleared by the browser; the backup file is the
 //              durable copy.
@@ -38,7 +40,6 @@ const EXAMPLE = {
       { name: 'Elbphilharmonie', lat: 53.5413, lon: 9.9841 },
       { name: 'Landungsbrücken', lat: 53.5458, lon: 9.9664 },
     ],
-    limit: core.DEFAULT_LIMIT,
   },
   from: { name: 'Roma Termini', lat: 41.9010, lon: 12.5018 },
   to: { name: 'Colosseum', lat: 41.8902, lon: 12.4922 },
@@ -53,22 +54,32 @@ const data = {};        // answers of the services by name: walk, times, match, 
 const asked = {};       // what each of them was asked for
 const problems = {};
 
-try {
-  const stored = JSON.parse(localStorage.getItem(KEY));
-  if (stored) {
-    saved = core.parseBackup(JSON.stringify(stored));
-    if (typeof stored.times?.key === 'string' && Array.isArray(stored.times.values)) {
-      asked.times = stored.times.key;
-      data.times = stored.times.values;
+let lastText = null;    // the stored text as this tab last read or wrote it
+function readStored() {
+  try {
+    const text = localStorage.getItem(KEY);
+    if (!text || text === lastText) return false;
+    const read = core.parseBackup(text), { times } = JSON.parse(text);
+    lastText = text;
+    if (example) example = read;
+    else {
+      saved = read;
+      if (typeof times?.key === 'string' && Array.isArray(times.values)) {
+        asked.times = times.key;
+        data.times = times.values;
+      }
     }
-  }
-} catch { /* nothing usable stored: start empty */ }
+    return true;
+  } catch { return false; /* nothing usable stored */ }
+}
+readStored();
 
 function store() {
   if (example) return;
   try {
     const times = data.times ? { key: asked.times, values: data.times } : undefined;
-    localStorage.setItem(KEY, JSON.stringify({ v: 1, ...saved, times }));
+    lastText = JSON.stringify({ v: 1, ...saved, times });
+    localStorage.setItem(KEY, lastText);
   } catch {
     problems.store = 'This browser does not store your places. Save them to a file.';
   }
@@ -93,7 +104,7 @@ function update() {
   const { home, places } = saved, { from, to } = trip;
   want('walk', from && to && `${id(from)}|${id(to)}`, w => services.walk(from, to, w));
   want('times', home && places.length ? [home, ...places].map(id).join('|') : null, w => services.walkTimes(home, places, w));
-  const like = match()?.places[0];
+  const like = match()?.closest;
   want('match', like && `${id(home)}|${id(like)}`, w => services.walk(home, like, w));
   want('reachTrip', from && id(from), w => services.reach(from, RINGS, w));
   want('reachHome', home && id(home), w => services.reach(home, RINGS, w));
@@ -107,13 +118,14 @@ const match = () => (data.walk && data.times ? core.matchWalk(data.walk.time, ti
 // --- changing the state ------------------------------------------------------------------
 function leaveExample() {
   if (!example) return;
-  saved = example;
+  saved = { ...example, limit: saved.limit };
   example = null;
   trip = { from: null, to: null };
 }
 
 function setPoint(slot, p) {
-  p = { name: p.name.slice(0, 80), lat: p.lat, lon: p.lon };
+  p = { name: slot === 'home' ? 'Home' : p.name.slice(0, 80), lat: p.lat, lon: p.lon };
+  FIELDS[slot].found.replaceChildren();
   if (slot === 'home' || slot === 'place') leaveExample();
   delete problems.search;
   if (slot === 'home') saved.home = p;
@@ -150,16 +162,16 @@ for (const [slot, f] of Object.entries(FIELDS)) {
     found.replaceChildren(el('li', { className: 'soft', textContent: 'Searching…' }));
     try {
       const hits = await services.search(text, f.near());
-      const choose = hit => { found.replaceChildren(); input.value = ''; setPoint(slot, hit); };
+      const choose = hit => { input.value = ''; setPoint(slot, hit); };
       if (hits.length === 1) return choose(hits[0]);
       found.replaceChildren(...hits.map(h => el('li', {},
-        el('button', { type: 'button', onclick: () => choose(h) }, h.name, el('small', { textContent: h.detail })))));
+        el('button', { type: 'button', onclick: () => choose(h) }, h.name, el('small', { textContent: h.kind ? `${h.kind} · ${h.detail}` : h.detail })))));
       if (!hits.length) found.append(el('li', { className: 'soft', textContent: 'Nothing found. Try adding the city, or set it on the map.' }));
     } catch (error) {
       found.replaceChildren(el('li', { className: 'soft', textContent: error.message }));
     }
   };
-  Object.assign(f, { input, onMap });
+  Object.assign(f, { input, onMap, found });
   $(slot).append(form, found);
 }
 
@@ -189,12 +201,15 @@ function makeMap(container) {
     render();
   });
   map.on('error', () => { problems.map = 'The map (OpenFreeMap) could not be loaded completely.'; renderProblems(); });
+  map.on('sourcedata', e => {   // a map tile arrived again (own shapes are geojson and say nothing about the server)
+    if (e.tile && e.source.type !== 'geojson' && problems.map) { delete problems.map; renderProblems(); }
+  });
   map.on('click', e => {
     if (!picking || mapOf(picking) !== map) return;
     const slot = picking;
     picking = null;
     const { lng, lat } = e.lngLat.wrap();
-    setPoint(slot, { name: slot === 'home' ? 'Home' : slot === 'place' ? 'New place' : 'Point on the map', lat, lon: lng });
+    setPoint(slot, { name: slot === 'place' ? 'New place' : 'Point on the map', lat, lon: lng });
   });
   map.on('movestart', e => { if (e.originalEvent) autofit = false; });
   map.markers = [];
@@ -308,7 +323,7 @@ function renderAnswer() {
   }
   const length = `${core.fmtMin(walk.time)}, ${core.fmtKm(walk.km)}`;
   $('headline').textContent = m && m.kind !== 'none' ? HEADLINE[m.kind](m.places.map(p => p.name), m.factor).replaceAll('→ ', '→\u00a0') : length;
-  const over = walk.time > saved.limit * 60;
+  const over = core.isOver(walk.time, saved.limit);
   facts.append(el('b', { className: 'trip', textContent: length }), ` from ${from.name} to ${to.name}. `,
     over ? 'Over your walking limit. ' : 'Within your walking limit.');
   if (over) {
@@ -334,18 +349,27 @@ function renderAnswer() {
   }));
 }
 
+// Rows are rebuilt only when the places themselves change: a rebuild takes the focus from a name being
+// edited and swallows a click that is under way. Row i always belongs to saved.places[i].
+let listed = null;
 function renderPlaces() {
-  if ($('list').contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;  // do not disturb renaming
-  $('list').replaceChildren(...saved.places.map((p, i) => {
-    const time = data.times?.[i];
-    const name = el('input', { value: p.name, maxLength: 80, ariaLabel: 'Name of the place' });
-    name.onchange = () => { p.name = name.value.trim() || p.name; store(); renderMaps(); renderAnswer(); };
-    name.onblur = () => renderPlaces();
-    name.onkeydown = e => { if (e.key === 'Enter') name.blur(); };
-    return el('li', {}, name,
-      el('span', { className: 'soft', textContent: time != null ? core.fmtMin(time) : data.times ? 'no route' : problems.times || !saved.home ? '' : '…' }),
-      el('button', { textContent: 'Remove', ariaLabel: `Remove ${p.name}`, onclick: () => { saved.places.splice(i, 1); update(); } }));
-  }));
+  const key = saved.places.map(id).join('|'), list = $('list');
+  if (key !== listed) {
+    listed = key;
+    list.replaceChildren(...saved.places.map((_, i) => {
+      const name = el('input', { maxLength: 80, ariaLabel: 'Name of the place' });
+      name.onchange = () => { saved.places[i].name = name.value.trim() || saved.places[i].name; store(); render(); };
+      name.onkeydown = e => { if (e.key === 'Enter') name.blur(); };
+      return el('li', {}, name, el('span', { className: 'soft' }),
+        el('button', { textContent: 'Remove', onclick: () => { saved.places.splice(i, 1); update(); } }));
+    }));
+  }
+  saved.places.forEach((p, i) => {
+    const [name, note, remove] = list.children[i].children, time = data.times?.[i];
+    if (name !== document.activeElement) name.value = p.name;
+    note.textContent = time != null ? core.fmtMin(time) : data.times ? 'no route' : problems.times || !saved.home ? '' : '…';
+    remove.ariaLabel = `Remove ${p.name}`;
+  });
 }
 
 function renderProblems() {
@@ -376,6 +400,7 @@ function render() {
   $('limit').value = saved.limit;
   $('limittext').textContent = `My walking limit: ${saved.limit} min`;
   [...$('ring').querySelectorAll('button')].forEach(b => b.setAttribute('aria-pressed', +b.value === ring));
+  $('save').disabled = !!example || !(saved.home || saved.places.length);
   renderAnswer();
   renderPlaces();
   renderProblems();
@@ -389,7 +414,7 @@ $('limit').oninput = e => { saved.limit = +e.target.value; store(); $('limittext
 
 function showExample() {
   example ??= saved;
-  saved = structuredClone(EXAMPLE.saved);
+  saved = { ...structuredClone(EXAMPLE.saved), limit: saved.limit };
   trip = { from: EXAMPLE.from, to: EXAMPLE.to };
   autofit = true;
   update();
@@ -419,5 +444,11 @@ $('file').onchange = async e => {
   }
 };
 addEventListener('resize', () => { if (autofit) fit(); });
+
+// CTX: Takes over places written by another tab. A sleeping tab can miss the storage event, hence the second trigger.
+// Invariant: writes back the same text, which raises no new storage event, so tabs do not answer each other for ever.
+function sync() { if (readStored()) update(); }
+addEventListener('storage', sync);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
 
 update();

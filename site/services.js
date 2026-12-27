@@ -75,13 +75,20 @@ export async function reach(from, minutes, wanted) {
   return r && Object.fromEntries(r.features.map(f => [f.properties.contour, f.geometry]));
 }
 
-// near: optional {lat, lon} that ranks close results first; rounded, as Nominatim need not know it exactly
+// near: optional {lat, lon} that ranks close results first; rounded, as Nominatim need not know it exactly.
+// OSM knows a station also by the points where trains stop on the tracks, under the same name. Walks from there
+// can be minutes longer (Bologna: 22 instead of 15), so they go last and are named as what they are.
 export async function search(text, near) {
-  const q = new URLSearchParams({ format: 'jsonv2', limit: 5, q: text });
+  const q = new URLSearchParams({ format: 'jsonv2', limit: 10, q: text });
   if (near) {
     const [x, y] = [Math.round(near.lon * 5) / 5, Math.round(near.lat * 5) / 5];
     q.set('viewbox', [x - 0.3, y + 0.3, x + 0.3, y - 0.3].join());
   }
   const r = await get(NOMINATIM, 'The address search', `/search?${q}`);
-  return r.map(p => ({ name: p.name || p.display_name.split(',').slice(0, 2).join(','), detail: p.display_name, lat: +p.lat, lon: +p.lon }));
+  const isStop = p => p.category === 'railway' && p.type === 'stop';
+  return [...r.filter(p => !isStop(p)), ...r.filter(isStop)].slice(0, 5).map(p => ({
+    name: p.name || p.display_name.split(',').slice(0, 2).join(','),
+    kind: isStop(p) ? 'stopping point on the track' : (p.type ?? '').replaceAll('_', ' '),
+    detail: p.display_name, lat: +p.lat, lon: +p.lon,
+  }));
 }

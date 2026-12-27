@@ -22,7 +22,8 @@ export const metresPerPixel = (zoom, lat) => C * Math.cos(lat * rad) / (512 * 2 
 export const zoomForScale = (mpp, lat) => Math.log2(C * Math.cos(lat * rad) / (512 * mpp));
 export const lockedZoom = (zoom, lat, otherLat) => zoom + Math.log2(Math.cos(otherLat * rad) / Math.cos(lat * rad));
 
-export const toLocal = ([lon, lat], o) => [(lon - o.lon) * rad * R * Math.cos(o.lat * rad), (lat - o.lat) * rad * R];
+const shortWay = degrees => (degrees + 540) % 360 - 180;   // across the 180th meridian instead of around the Earth
+export const toLocal = ([lon, lat], o) => [shortWay(lon - o.lon) * rad * R * Math.cos(o.lat * rad), (lat - o.lat) * rad * R];
 export const fromLocal = ([x, y], o) => [o.lon + x / (rad * R * Math.cos(o.lat * rad)), o.lat + y / (rad * R)];
 
 export function moveShape(coords, from, to) {
@@ -58,17 +59,18 @@ export function decodeLine(text) {
 }
 
 // time in seconds; places [{name, time}], time null = not reachable on foot.
+// places of the answer: the ones to name, short to long; closest: the one to draw.
 export function matchWalk(time, places) {
   const known = places.filter(p => p.time != null).sort((a, b) => a.time - b.time);
   if (!known.length) return { kind: 'none', places: [] };
   const off = p => Math.abs(p.time - time);   // same measure as SAME below, or a place within the limit can lose
   const best = known.reduce((a, b) => (off(b) < off(a) ? b : a));
-  if (off(best) <= SAME * time) return { kind: 'like', places: [best] };
+  if (off(best) <= SAME * time) return { kind: 'like', places: [best], closest: best };
   const lower = known.filter(p => p.time < time).pop();
   const upper = known.find(p => p.time > time);
-  if (lower && upper) return { kind: 'between', places: [lower, upper] };
-  if (upper) return { kind: 'shorter', places: [upper] };
-  return { kind: 'longer', places: [lower], factor: time / lower.time };
+  if (lower && upper) return { kind: 'between', places: [lower, upper], closest: best };
+  if (upper) return { kind: 'shorter', places: [upper], closest: best };
+  return { kind: 'longer', places: [lower], closest: best, factor: time / lower.time };
 }
 
 export const makeBackup = ({ home, places, limit }) => JSON.stringify({ v: 1, home, places, limit }, null, 1);
@@ -81,18 +83,20 @@ export function parseBackup(text) {
   if (d.places.length > MAX_PLACES) fail(`more than ${MAX_PLACES} places`);
   const point = p => {
     if (typeof p?.name !== 'string' || !Number.isFinite(p.lat) || !Number.isFinite(p.lon)
-      || Math.abs(p.lat) > 85 || Math.abs(p.lon) > 180) fail('a place is incomplete');
+      || Math.abs(p.lat) > 85.06 || Math.abs(p.lon) > 180) fail('a place is incomplete');
     return { name: p.name.slice(0, 80), lat: p.lat, lon: p.lon };
   };
   return {
-    home: d.home ? point(d.home) : null,
+    home: d.home ? { ...point(d.home), name: 'Home' } : null,   // never the address: it would show on every screenshot
     places: d.places.map(point),
     limit: Number.isInteger(d.limit) && d.limit >= 5 && d.limit <= 90 ? d.limit : DEFAULT_LIMIT,
   };
 }
 
+const minutes = seconds => Math.max(1, Math.round(seconds / 60));
+export const isOver = (seconds, limit) => minutes(seconds) > limit;   // compares what is shown, not the seconds
 export function fmtMin(seconds) {
-  const m = Math.max(1, Math.round(seconds / 60));
+  const m = minutes(seconds);
   if (m < 60) return `${m} min`;
   return `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`;
 }

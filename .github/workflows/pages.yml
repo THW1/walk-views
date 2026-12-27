@@ -3,6 +3,8 @@
 #              GitHub Pages on pushes to main.
 # Decisions:   No build step: site/ is served as is. The browser test (tools/test_page.py)
 #              is run by hand; it needs Chrome and takes over a minute.
+#              Every script and style address gets the commit as version on deployment, so a
+#              browser cannot mix cached files of two versions.
 #              A failing test blocks the deployment (deploy needs test).
 # Constraints: Repo setting Pages -> Source must be "GitHub Actions".
 # === END CONTEXT ===
@@ -44,6 +46,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/configure-pages@v6
+      - name: Version the files
+        run: |
+          sed -i -E "s#(\./(core|services)\.js|\"app\.js|\"vendor/maplibre-gl\.(js|css))#\1?v=${GITHUB_SHA::7}#" site/index.html site/app.js site/services.js
+          test "$(grep -c "?v=${GITHUB_SHA::7}" site/index.html site/app.js site/services.js | cut -d: -f2 | tr '\n' ' ')" = "3 2 1 "
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site

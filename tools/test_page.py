@@ -9,7 +9,7 @@
 # Limitations: No real map tiles; the map background stays plain.
 # Tests:       python3 tools/test_page.py [screenshot folder]
 # === END CONTEXT ===
-import functools, http.server, json, math, os, sys, threading, time
+import base64, functools, http.server, json, math, os, sys, threading, time
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 from playwright.sync_api import sync_playwright
@@ -42,12 +42,19 @@ class Services:
         self.calls.append((time.monotonic(), u.hostname, name, q))
         head = {"access-control-allow-origin": "*"}
         send = lambda body, status=200: route.fulfill(status=status, headers=head, content_type="application/json", body=json.dumps(body))
+        if "/tile/" in u.path:
+            if self.fail == "tile": return route.fulfill(status=500, headers=head)
+            return route.fulfill(headers=head, content_type="image/png", body=PIXEL)
         if self.fail == name: return send({"error": "Too many requests"}, 429)
         if u.hostname == "tiles.openfreemap.org":
-            return send({"version": 8, "sources": {}, "layers": [{"id": "bg", "type": "background", "paint": {"background-color": "#eef0ee"}}]})
+            return send({"version": 8, "sources": {"t": {"type": "raster", "tileSize": 256, "tiles": ["https://tiles.openfreemap.org/tile/{z}/{x}/{y}"]}},
+                         "layers": [{"id": "bg", "type": "background", "paint": {"background-color": "#eef0ee"}},
+                                    {"id": "t", "type": "raster", "source": "t"}]})
         if name == "search":
             hits = {"hotel": [{"name": "Hotel One", "display_name": "Hotel One, Prague", "lat": "50.0870", "lon": "14.4200"},
                               {"name": EVIL, "display_name": EVIL, "lat": "50.09", "lon": "14.43"}],
+                    "station": [{"name": "Central", "display_name": "Central, Track 9", "category": "railway", "type": "stop", "lat": "50.0870", "lon": "14.4240"},
+                                {"name": "Central", "display_name": "Central, Main Square", "category": "railway", "type": "station", "lat": "50.0870", "lon": "14.4200"}],
                     "venue": [{"name": "Venue", "display_name": "Venue, Prague", "lat": "50.0980", "lon": "14.4300"}]}
             return send(hits.get(q["q"][0], []))
         b = json.loads(q["json"][0]); assert b["costing"] == "pedestrian"
@@ -66,6 +73,7 @@ class Services:
                       o["lat"] + r * (1 - .25 * (k % 2)) * math.cos(k * math.pi / 8)] for k in range(17)]]
         return send({"features": [{"properties": {"contour": c["time"]}, "geometry": {"type": "Polygon", "coordinates": ring(c["time"])}} for c in reversed(b["contours"])]})
 
+PIXEL = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
 SCALES = """() => window.caught.map(m => 40075016.686 * Math.cos(m.getCenter().lat * Math.PI/180) / (512 * 2 ** m.getZoom()))"""
 CATCH = """let g; Object.defineProperty(window, 'maplibregl', {configurable: true, get: () => g, set: v => {
   g = {...v, Map: class extends v.Map { constructor(o) { super(o); (window.caught ??= []).push(this); } }}; }});"""
@@ -177,6 +185,86 @@ def run(browser, base, size, name):
     ctx.close()
     return services
 
+def P(name, lat, lon): return {"name": name, "lat": lat, "lon": lon}
+OWN = {"v": 1, "home": P("Some Street 1", 53.55, 10.0), "limit": 25, "places": [P("A", 53.555, 10.0), P("B", 53.565, 10.0)]}
+
+def check_two_tabs(open_, go):
+    services, ctx, old = open_(OWN)
+    new = ctx.new_page(); new.goto(old.url); new.wait_for_timeout(1500)
+    new.click("#tab-places"); go(new, "place", "venue"); new.wait_for_timeout(2500)
+    go(old, "from", "venue"); old.wait_for_timeout(2500)
+    assert stored(old) == ["A", "B", "Venue"], stored(old)
+    old.click("#tab-places"); assert old.locator("#list li").count() == 3
+    # also when the old tab was asleep and missed the change
+    # (a page gets no storage event for what it writes itself, so this looks like a missed one)
+    old.evaluate("s => { localStorage.setItem('walk-views', s); document.dispatchEvent(new Event('visibilitychange')); }", json.dumps(OWN))
+    old.wait_for_timeout(1500); assert old.locator("#list li").count() == 2
+    old.wait_for_timeout(1500); calls = len(services.calls); old.wait_for_timeout(2000)
+    assert len(services.calls) == calls, "tabs keep answering each other"
+
+def check_stations(open_, go):
+    _, _, page = open_(OWN); go(page, "from", "station"); page.wait_for_selector("#from .found button")
+    hits = page.locator("#from .found button").all_inner_texts()
+    assert "Main Square" in hits[0] and "station" in hits[0], hits
+    assert "Track 9" in hits[1] and "stopping point" in hits[1], hits
+
+def check_rename_then_remove(open_, go):
+    _, _, page = open_(OWN); page.click("#tab-places"); page.click("#list input >> nth=0"); page.keyboard.type("x")
+    box = page.locator("#list button").nth(1).bounding_box(); page.mouse.move(box["x"] + 20, box["y"] + 20)
+    page.mouse.down(); page.wait_for_timeout(80); page.mouse.up(); page.wait_for_timeout(1500)
+    assert len(stored(page)) == 1 and "x" in stored(page)[0], stored(page)
+    assert "min" in page.inner_text("#list li"), "walking time missing after the change"
+
+def check_home_label(open_, go):
+    _, _, page = open_(OWN); assert "Some Street" not in page.inner_text("body")
+    page.click("#tab-places"); go(page, "home", "venue"); page.wait_for_timeout(1500)
+    assert page.inner_text("#homecap") == "Around Home", page.inner_text("#homecap")
+
+def check_closer_walk_is_drawn(open_, go):
+    services, _, page = open_(OWN)   # A 9 min, B 26 min; venue from the hotel 21 min
+    go(page, "from", "hotel"); page.click(".found button >> nth=0"); go(page, "to", "venue"); page.wait_for_timeout(6000)
+    assert page.inner_text("#headline").startswith("Between"), page.inner_text("#headline")
+    last = json.loads([c for c in services.calls if c[2] == "route"][-1][3]["json"][0])["locations"][1]
+    assert last["lat"] == 53.565, last
+
+def check_example_is_not_saved(open_, go):
+    _, _, page = open_(None); page.click("text=try an example"); page.wait_for_timeout(500)
+    page.evaluate("() => { limit.value = 40; limit.dispatchEvent(new Event('input')) }")
+    page.click("#tab-places"); assert page.locator("#save").is_disabled()
+    go(page, "home", "venue"); page.wait_for_timeout(1500)
+    assert page.locator("#save").is_enabled() and page.input_value("#limit") == "40", page.input_value("#limit")
+
+def check_map_warning_goes(open_, go):
+    services, _, page = open_(OWN); services.fail = "tile"
+    page.evaluate("caught[0].jumpTo({center: [20, 40], zoom: 9})"); page.wait_for_selector("text=could not be loaded")
+    page.wait_for_timeout(1000); assert page.locator("#problemsbox").is_visible()
+    services.fail = None; page.evaluate("caught[0].jumpTo({center: [30, 45], zoom: 9})"); page.wait_for_timeout(1500)
+    assert page.locator("#problemsbox").is_hidden()
+
+def check_old_hits_go(open_, go):
+    _, _, page = open_(OWN); go(page, "from", "hotel"); page.wait_for_selector("#from .found button")
+    page.click("#from button:has-text('On map')"); box = page.locator("#tripmap").bounding_box()
+    page.mouse.click(box["x"] + 200, box["y"] + 200); page.wait_for_timeout(500)
+    assert page.locator("#from .found button").count() == 0
+
+def stored(page): return [p["name"] for p in json.loads(page.evaluate("localStorage.getItem('walk-views')"))["places"]]
+
+def checks(browser, base):
+    failed = 0
+    for name, check in [(n, f) for n, f in globals().items() if n.startswith("check_")]:
+        contexts = []
+        def open_(own):
+            services = Services(); ctx = browser.new_context(viewport={"width": 1200, "height": 800}); contexts.append(ctx)
+            ctx.route("**/*", services); ctx.set_default_timeout(8000)
+            page = ctx.new_page(); page.add_init_script(CATCH); page.goto(base)
+            if own: page.evaluate("s => localStorage.setItem('walk-views', s)", json.dumps(own)); page.goto(base)
+            page.wait_for_timeout(2500); return services, ctx, page
+        def go(page, slot, text): page.fill(f"#{slot}-text", text); page.press(f"#{slot}-text", "Enter")
+        try: check(open_, go); print("ok", name)
+        except Exception as e: failed += 1; print("FAILED", name, "-", str(e).splitlines()[0] if str(e) else type(e).__name__)
+        for c in contexts: c.close()
+    return failed
+
 if __name__ == "__main__":
     if OUT: OUT.mkdir(parents=True, exist_ok=True)
     class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -187,4 +275,6 @@ if __name__ == "__main__":
         b = p.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"), args=["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
         for size, name in (((390, 780), "phone"), ((1280, 800), "desktop")):
             run(b, f"http://127.0.0.1:{srv.server_port}/", size, name); print("ok", name)
+        failed = checks(b, f"http://127.0.0.1:{srv.server_port}/")
         b.close()
+    sys.exit(1 if failed else 0)
