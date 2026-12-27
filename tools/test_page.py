@@ -112,7 +112,7 @@ def run(browser, base, size, name):
     same_scale(page)
     assert json.loads(page.evaluate("localStorage.getItem('walk-views')"))["home"] is None
     page.reload(); page.wait_for_timeout(1000)
-    assert "try an example" in page.inner_text("#facts")
+    assert "Try an example" in page.inner_text("#facts")
 
     # places added before home survive a look at the example
     page.click("#tab-places"); page.fill("#place-text", "venue"); page.press("#place-text", "Enter")
@@ -218,7 +218,7 @@ def check_rename_then_remove(open_, go):
 def check_home_label(open_, go):
     _, _, page = open_(OWN); assert "Some Street" not in page.inner_text("body")
     page.click("#tab-places"); go(page, "home", "venue"); page.wait_for_timeout(1500)
-    assert page.inner_text("#homecap") == "Around Home", page.inner_text("#homecap")
+    assert page.inner_text("#homecap") == "Around home", page.inner_text("#homecap")
 
 def check_closer_walk_is_drawn(open_, go):
     services, _, page = open_(OWN)   # A 9 min, B 26 min; venue from the hotel 21 min
@@ -247,14 +247,80 @@ def check_old_hits_go(open_, go):
     page.mouse.click(box["x"] + 200, box["y"] + 200); page.wait_for_timeout(500)
     assert page.locator("#from .found button").count() == 0
 
+def check_example_with_own_places(open_, go):
+    _, _, page = open_(OWN); go(page, "from", "hotel"); page.click(".found button >> nth=0"); page.wait_for_timeout(1500)
+    page.click("#tab-help"); page.click("#helpexample"); page.wait_for_timeout(4000)
+    assert page.locator("#compare").is_visible() and "Hamburg Hbf" in page.inner_text("#homecap") and "Kunsthalle" in page.inner_text("#bars")
+    assert stored(page) == ["A", "B"], stored(page)
+    page.click("#endexample"); page.wait_for_timeout(3000)
+    assert page.inner_text("#homecap").startswith("Around home") and page.get_attribute("#from-text", "placeholder") == "Hotel One"
+    page.click("#tab-places"); assert page.locator("#list li").count() == 2 and page.locator("#examplebar").is_hidden()
+
+def check_languages(open_, go):
+    _, _, page = open_(OWN)
+    for code, compare in [("de", "Vergleich"), ("fr", "Comparer"), ("es", "Comparar"), ("it", "Confronta"), ("en", "Compare")]:
+        page.select_option("#language", code)
+        assert page.inner_text("#tab-compare") == compare and page.evaluate("document.documentElement.lang") == code
+        page.click("#tab-help"); assert page.locator("#manual h2").count() == 7
+        for tab in ("compare", "places", "help"):
+            page.click(f"#tab-{tab}")
+            for width in (320, 375, 900, 1200):
+                page.set_viewport_size({"width": width, "height": 800})
+                wide = page.evaluate("""() => [document.documentElement.scrollWidth - innerWidth, ...[...document.querySelectorAll('button, select, label, #limittext')]
+                    .filter(e => e.offsetParent && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline').map(e => e.textContent)]""")
+                assert wide[0] <= 0 and len(wide) == 1, (code, tab, width, wide)
+    page.select_option("#language", "de"); page.reload(); page.wait_for_timeout(2000)
+    assert page.inner_text("#tab-places") == "Meine Orte", "language is forgotten"
+
+def check_messages_change_language(open_, go):
+    services, _, page = open_(OWN); go(page, "from", "hotel"); page.click(".found button >> nth=0"); page.wait_for_timeout(2500)
+    services.fail = "route"; go(page, "to", "venue"); page.wait_for_selector("text=The routing service is busy")
+    page.select_option("#language", "de"); assert "Routing-Dienst ist ausgelastet" in page.inner_text("#problems")
+    services.fail = None; page.click("text=Erneut versuchen"); page.wait_for_timeout(5000)
+    assert "Zwischen Zuhause" in page.inner_text("#headline") and "1,8 km" in page.inner_text("#facts"), page.inner_text("#answer")
+    go(page, "from", "station"); page.wait_for_timeout(1500)
+    assert "Bahnhof" in page.inner_text("#from .found") and services.calls[-1][3]["accept-language"] == ["de"]
+
+def check_browser_language(open_, go):
+    _, _, page = open_(None, locale="fr-CH"); assert page.inner_text("#tab-help") == "Aide"
+    _, _, page = open_(None, locale="ja-JP"); assert page.inner_text("#tab-help") == "Help"
+
+def swipe(page, x, y, dy, fingers):
+    cdp = page.context.new_cdp_session(page)
+    at = lambda d: [{"x": x + 40 * i, "y": y + d, "id": i} for i in range(fingers)]
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": at(0)})
+    for k in range(1, 13): cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": at(dy * k / 12)}); page.wait_for_timeout(16)
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []}); page.wait_for_timeout(700)
+
+def check_fingers(open_, go):
+    _, _, page = open_(OWN, viewport={"width": 390, "height": 780}, has_touch=True, is_mobile=True)
+    page.select_option("#language", "de")
+    page.evaluate("scrollTo(0, 0); homemap.scrollIntoView({block: 'center'})"); page.wait_for_timeout(500)
+    where = lambda: page.evaluate("[scrollY, caught[1].getCenter().lat, caught[1].getZoom()]")
+    box = page.locator("#homemap").bounding_box(); x, y = box["x"] + 120, box["y"] + box["height"] / 2
+    before = where(); swipe(page, x, y, 120, 1); one = where()
+    assert one[0] < before[0] - 60 and abs(one[1] - before[1]) < 1e-9, ("one finger", before, one)
+    assert page.locator("#homemap .maplibregl-mobile-message").text_content() == "Karte mit zwei Fingern bewegen"
+    box = page.locator("#homemap").bounding_box(); y = box["y"] + box["height"] / 2 - 40
+    swipe(page, x, y, 80, 2); two = where()
+    assert abs(two[0] - one[0]) < 5 and two[1] > one[1] + 0.001, ("two fingers", one, two)
+    page.evaluate("scrollTo(0, 0)"); page.tap("#tab-places"); page.tap("#place button:has-text('Karte')"); page.wait_for_timeout(900)
+    box = page.locator("#homemap").bounding_box(); page.touchscreen.tap(box["x"] + 60, box["y"] + 60); page.wait_for_timeout(1500)
+    assert stored(page)[-1] == "Neuer Ort", stored(page)
+
+def check_mouse_needs_no_key(open_, go):
+    _, _, page = open_(OWN); before = page.evaluate("caught[1].getZoom()")
+    box = page.locator("#homemap").bounding_box(); page.mouse.move(box["x"] + 200, box["y"] + 200); page.mouse.wheel(0, -400); page.wait_for_timeout(800)
+    assert page.evaluate("caught[1].getZoom()") > before + 0.2
+
 def stored(page): return [p["name"] for p in json.loads(page.evaluate("localStorage.getItem('walk-views')"))["places"]]
 
 def checks(browser, base):
     failed = 0
     for name, check in [(n, f) for n, f in globals().items() if n.startswith("check_")]:
         contexts = []
-        def open_(own):
-            services = Services(); ctx = browser.new_context(viewport={"width": 1200, "height": 800}); contexts.append(ctx)
+        def open_(own, **options):
+            services = Services(); ctx = browser.new_context(**{"viewport": {"width": 1200, "height": 800}, **options}); contexts.append(ctx)
             ctx.route("**/*", services); ctx.set_default_timeout(8000)
             page = ctx.new_page(); page.add_init_script(CATCH); page.goto(base)
             if own: page.evaluate("s => localStorage.setItem('walk-views', s)", json.dumps(own)); page.goto(base)

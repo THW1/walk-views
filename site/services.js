@@ -12,7 +12,7 @@
 // Invariants:  To use an own Valhalla server, VALHALLA (and the policy) is all that changes.
 // Related:     app.js calls this; line decoding is in core.js.
 // === END CONTEXT ===
-import { decodeLine, toLocal } from './core.js';
+import { decodeLine, Problem, toLocal } from './core.js';
 
 const VALHALLA = 'https://valhalla1.openstreetmap.de';
 const NOMINATIM = 'https://nominatim.openstreetmap.org';
@@ -24,6 +24,7 @@ const queues = {};
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // Resolves to undefined when the answer is no longer wanted.
+// service: 'routing' or 'search', the first half of the keys of its messages in lang/*.js
 function get(host, service, path, wanted = () => true) {
   const q = queues[host] ??= { tail: Promise.resolve(), last: -Infinity };
   const run = q.tail.then(async () => {
@@ -35,14 +36,14 @@ function get(host, service, path, wanted = () => true) {
     try {
       res = await fetch(host + path, { signal: AbortSignal.timeout(TIMEOUT_MS) });
     } catch {
-      throw new Error(`${service} does not answer. Are you online?`);
+      throw new Problem(`${service}Down`);
     }
-    if (res.status === 429) throw new Error(`${service} is busy. Please wait a minute.`);
+    if (res.status === 429) throw new Problem(`${service}Busy`);
     const body = await res.json().catch(() => null);
     if (!res.ok) {
       // Valhalla: 154 = too far apart, 170/171/442 = no walkable connection
-      if ([154, 170, 171, 442].includes(body?.error_code)) throw new Error('No walking route found, or too far apart.');
-      throw new Error(`${service} reports an error (${res.status}).`);
+      if ([154, 170, 171, 442].includes(body?.error_code)) throw new Problem('noRouteFound');
+      throw new Problem(`${service}Error`, { status: res.status });
     }
     return body;
   });
@@ -52,7 +53,7 @@ function get(host, service, path, wanted = () => true) {
 
 const at = ({ lat, lon }) => ({ lat, lon });
 const valhalla = (action, body, wanted) =>
-  get(VALHALLA, 'The routing service', `/${action}?json=${encodeURIComponent(JSON.stringify({ ...body, costing: 'pedestrian' }))}`, wanted);
+  get(VALHALLA, 'routing', `/${action}?json=${encodeURIComponent(JSON.stringify({ ...body, costing: 'pedestrian' }))}`, wanted);
 
 // -> {time (s), km, line [[lon, lat]]}
 export async function walk(from, to, wanted) {
@@ -78,17 +79,17 @@ export async function reach(from, minutes, wanted) {
 // near: optional {lat, lon} that ranks close results first; rounded, as Nominatim need not know it exactly.
 // OSM knows a station also by the points where trains stop on the tracks, under the same name. Walks from there
 // can be minutes longer (Bologna: 22 instead of 15), so they go last and are named as what they are.
-export async function search(text, near) {
-  const q = new URLSearchParams({ format: 'jsonv2', limit: 10, q: text });
+export async function search(text, near, language) {
+  const q = new URLSearchParams({ format: 'jsonv2', limit: 10, q: text, 'accept-language': language });
   if (near) {
     const [x, y] = [Math.round(near.lon * 5) / 5, Math.round(near.lat * 5) / 5];
     q.set('viewbox', [x - 0.3, y + 0.3, x + 0.3, y - 0.3].join());
   }
-  const r = await get(NOMINATIM, 'The address search', `/search?${q}`);
+  const r = await get(NOMINATIM, 'search', `/search?${q}`);
   const isStop = p => p.category === 'railway' && p.type === 'stop';
   return [...r.filter(p => !isStop(p)), ...r.filter(isStop)].slice(0, 5).map(p => ({
     name: p.name || p.display_name.split(',').slice(0, 2).join(','),
-    kind: isStop(p) ? 'stopping point on the track' : (p.type ?? '').replaceAll('_', ' '),
+    type: isStop(p) ? 'stop' : p.type,
     detail: p.display_name, lat: +p.lat, lon: +p.lon,
   }));
 }

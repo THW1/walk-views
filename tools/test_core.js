@@ -89,9 +89,9 @@ test('backup files: round trip, and refusal of broken ones', () => {
     '{"v":1,"home":{"name":"x","lat":"53","lon":10},"places":[]}',
     '{"v":1,"home":{"name":"x","lat":95,"lon":10},"places":[]}',
     '{"v":1,"home":null,"places":[null]}', '{"v":1,"home":null,"places":[{"name":5,"lat":1,"lon":1}]}'];
-  for (const t of bad) assert.throws(() => c.parseBackup(t), /backup/i, t);
+  for (const t of bad) assert.throws(() => c.parseBackup(t), e => e instanceof c.Problem && e.key.startsWith('backup'), t);
   const many = { v: 1, home: null, places: Array(51).fill({ name: 'x', lat: 1, lon: 1 }) };
-  assert.throws(() => c.parseBackup(JSON.stringify(many)), /50/);
+  assert.throws(() => c.parseBackup(JSON.stringify(many)), e => e.key === 'backupMany' && e.values.n === 50);
   const long = c.parseBackup(JSON.stringify({ v: 1, home: null, places: [{ name: 'y'.repeat(500), lat: 1, lon: 1, evil: 1 }], limit: 9999 }));
   assert.equal(long.places[0].name.length, 80);
   assert.deepEqual(Object.keys(long.places[0]), ['name', 'lat', 'lon']);
@@ -115,5 +115,6 @@ test('formatting', () => {
   assert.equal(c.fmtMin(5400), '1 h 30 min');
   assert.equal(c.fmtMin(7190), '2 h');
   assert.equal(c.fmtKm(0.43), '430 m');
-  assert.equal(c.fmtKm(1.156), '1.2 km');
+  assert.equal(c.fmtKm(1.156, 'en'), '1.2 km');
+  assert.equal(c.fmtKm(1.156, 'de'), '1,2 km');
 });

@@ -18,6 +18,11 @@ export const SAME = 0.15;                  // up to this time difference two wal
 export const DEFAULT_LIMIT = 25;           // minutes
 export const MAX_PLACES = 50;
 
+// An error for the user: key and values of a text in lang/*.js, put into words by app.js.
+export class Problem extends Error {
+  constructor(key, values = {}) { super(key); Object.assign(this, { key, values }); }
+}
+
 export const metresPerPixel = (zoom, lat) => C * Math.cos(lat * rad) / (512 * 2 ** zoom);
 export const zoomForScale = (mpp, lat) => Math.log2(C * Math.cos(lat * rad) / (512 * mpp));
 export const lockedZoom = (zoom, lat, otherLat) => zoom + Math.log2(Math.cos(otherLat * rad) / Math.cos(lat * rad));
@@ -76,14 +81,14 @@ export function matchWalk(time, places) {
 export const makeBackup = ({ home, places, limit }) => JSON.stringify({ v: 1, home, places, limit }, null, 1);
 
 export function parseBackup(text) {
-  const fail = why => { throw new Error(`Not a Walk Views backup file: ${why}`); };
+  const fail = (key, values) => { throw new Problem(key, values); };
   let d;
-  try { d = JSON.parse(text); } catch { fail('no valid JSON'); }
-  if (d?.v !== 1 || !Array.isArray(d.places)) fail('unknown format');
-  if (d.places.length > MAX_PLACES) fail(`more than ${MAX_PLACES} places`);
+  try { d = JSON.parse(text); } catch { fail('backupJson'); }
+  if (d?.v !== 1 || !Array.isArray(d.places)) fail('backupFormat');
+  if (d.places.length > MAX_PLACES) fail('backupMany', { n: MAX_PLACES });
   const point = p => {
     if (typeof p?.name !== 'string' || !Number.isFinite(p.lat) || !Number.isFinite(p.lon)
-      || Math.abs(p.lat) > 85.06 || Math.abs(p.lon) > 180) fail('a place is incomplete');
+      || Math.abs(p.lat) > 85.06 || Math.abs(p.lon) > 180) fail('backupPlace');
     return { name: p.name.slice(0, 80), lat: p.lat, lon: p.lon };
   };
   return {
@@ -100,4 +105,5 @@ export function fmtMin(seconds) {
   if (m < 60) return `${m} min`;
   return `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`;
 }
-export const fmtKm = km => (km < 0.95 ? `${Math.round(km * 100) * 10} m` : `${km.toFixed(1)} km`);
+export const fmtNumber = (x, language) => x.toLocaleString(language, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+export const fmtKm = (km, language) => (km < 0.95 ? `${Math.round(km * 100) * 10} m` : `${fmtNumber(km, language)} km`);

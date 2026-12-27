@@ -7,6 +7,9 @@ over the map of your home.
 
 ## Use
 
+The *Help* tab holds the full manual. English, German, French, Spanish and Italian; the first visit
+follows the browser's language. In short:
+
 1. *My places*: set your home (a nearby street corner is enough) and places you know the walk to
 2. *Compare*: enter where you stay and where you want to go
 3. Save your places to a file: browsers may delete the stored data of pages you rarely visit
@@ -15,7 +18,7 @@ over the map of your home.
 
 ```sh
 python3 -m http.server -d site 8000     # then open http://localhost:8000/
-node --test tools/test_core.js          # calculations
+node --test tools/test_core.js tools/test_texts.js   # calculations, translations
 python3 tools/test_page.py shots/       # whole page in Chrome with stand-in services (pip install playwright)
 ```
 
@@ -25,9 +28,14 @@ Opening `site/index.html` directly does not work, the scripts need a web server.
 
 ```
 site/     the deployed page: index.html, app.js (interface), core.js (calculations),
-          services.js (requests), vendor/ (MapLibre GL JS 5.24.2)
+          services.js (requests), texts.js + lang/ (languages and manual), vendor/ (MapLibre GL JS 5.24.2)
 tools/    tests
 ```
+
+## Add a language
+
+Copy `site/lang/en.js`, translate it, and add it to the imports and `LANGUAGES` in `site/texts.js`.
+`tools/test_texts.js` reports missing texts.
 
 ## Privacy
 

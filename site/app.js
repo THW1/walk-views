@@ -6,7 +6,10 @@
 //              Shapes of the trip are laid over the home map, not the street map itself: two
 //              street maps on top of each other are unreadable.
 //              Markers are HTML with textContent: names come from OSM, files and the user.
-//              The example is never stored, so it cannot be mistaken for own data.
+//              The example is never stored, so it cannot be mistaken for own data. It sets the own
+//              places and trip aside (`example`) and gives them back.
+//              On touch screens one finger scrolls the page and two move the map (cooperative
+//              gestures); not with a mouse, where MapLibre would then demand Ctrl for zooming.
 //              Several tabs share one stored list: a tab takes over what another one wrote
 //              (sync) before it can write its own, older list back.
 // Constraints: Needs the global `maplibregl` (vendor/maplibre-gl.js, loaded before).
@@ -15,11 +18,12 @@
 // Invariants:  Both maps keep the same metres per pixel at their centres, whatever moves.
 //              Rotation and tilt stay off, or the laid-over shapes lose their meaning.
 //              Coordinates of home never go into the page address.
-// Related:     core.js (calculations), services.js (requests), index.html (ids used here).
+// Related:     core.js (calculations), services.js (requests), texts.js (languages), index.html (ids used here).
 // Tests:       tools/test_page.py
 // === END CONTEXT ===
 import * as core from './core.js';
 import * as services from './services.js';
+import { help, kind, language, LANGUAGES, setLanguage, t } from './texts.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...children) => {
@@ -28,6 +32,7 @@ const el = (tag, props = {}, ...children) => {
   return e;
 };
 const KEY = 'walk-views';
+const TABS = ['compare', 'places', 'help'];
 const RINGS = [10, 20, 30];
 const STYLE = 'https://tiles.openfreemap.org/styles/positron';
 const TRIP = '#c2410c', HOME = '#1d5b94';
@@ -48,11 +53,11 @@ const EXAMPLE = {
 // --- state -------------------------------------------------------------------------------
 let saved = { home: null, places: [], limit: core.DEFAULT_LIMIT };
 let trip = { from: null, to: null };
-let example = null;     // while the example is shown: the own data it replaces
+let example = null;     // while the example is shown: the own { saved, trip } it replaces
 let ring = 20, tab = 'compare', picking = null, autofit = true;
 const data = {};        // answers of the services by name: walk, times, match, reachTrip, reachHome
 const asked = {};       // what each of them was asked for
-const problems = {};
+const problems = {};    // by cause: core.Problem
 
 let lastText = null;    // the stored text as this tab last read or wrote it
 function readStored() {
@@ -61,7 +66,7 @@ function readStored() {
     if (!text || text === lastText) return false;
     const read = core.parseBackup(text), { times } = JSON.parse(text);
     lastText = text;
-    if (example) example = read;
+    if (example) example.saved = read;
     else {
       saved = read;
       if (typeof times?.key === 'string' && Array.isArray(times.values)) {
@@ -81,7 +86,7 @@ function store() {
     lastText = JSON.stringify({ v: 1, ...saved, times });
     localStorage.setItem(KEY, lastText);
   } catch {
-    problems.store = 'This browser does not store your places. Save them to a file.';
+    problems.store = new core.Problem('storeOff');
   }
 }
 
@@ -97,7 +102,7 @@ function want(name, key, ask) {
   const wanted = () => asked[name] === key;
   ask(wanted).then(
     answer => { if (wanted()) { data[name] = answer; update(); } },
-    error => { if (wanted()) { problems[name] = error.message; render(); } });
+    error => { if (wanted()) { problems[name] = error; render(); } });
 }
 
 function update() {
@@ -118,9 +123,9 @@ const match = () => (data.walk && data.times ? core.matchWalk(data.walk.time, ti
 // --- changing the state ------------------------------------------------------------------
 function leaveExample() {
   if (!example) return;
-  saved = { ...example, limit: saved.limit };
+  saved = { ...example.saved, limit: saved.limit };
+  trip = example.trip;
   example = null;
-  trip = { from: null, to: null };
 }
 
 function setPoint(slot, p) {
@@ -130,7 +135,7 @@ function setPoint(slot, p) {
   delete problems.search;
   if (slot === 'home') saved.home = p;
   else if (slot === 'place') {
-    if (saved.places.length >= core.MAX_PLACES) problems.search = `At most ${core.MAX_PLACES} places.`;
+    if (saved.places.length >= core.MAX_PLACES) problems.search = new core.Problem('tooMany', { n: core.MAX_PLACES });
     else saved.places.push(p);
   } else trip[slot] = p;
   autofit = true;
@@ -143,32 +148,37 @@ function pick(slot) {
   if (picking) mapOf(slot).getContainer().scrollIntoView({ block: 'center', behavior: 'smooth' });
 }
 
+const words = error => (error instanceof core.Problem ? t(error.key, error.values) : error.message);
+
 // --- search fields -----------------------------------------------------------------------
 const FIELDS = {
-  from: { label: 'From', hint: 'Hotel or address', near: () => trip.to },
-  to: { label: 'To', hint: 'Venue or address', near: () => trip.from },
-  home: { label: 'Home', hint: 'Address', near: () => null },
-  place: { label: 'Add a place you know the walk to', hint: 'Bakery, park, station', near: () => saved.home },
+  from: { label: 'from', hint: 'hintFrom', near: () => trip.to },
+  to: { label: 'to', hint: 'hintTo', near: () => trip.from },
+  home: { label: 'home', hint: 'hintHome', near: () => null },
+  place: { label: 'add', hint: 'hintAdd', near: () => (example ? example.saved.home : saved.home) },
 };
 for (const [slot, f] of Object.entries(FIELDS)) {
-  const input = el('input', { type: 'search', id: `${slot}-text`, placeholder: f.hint, autocomplete: 'off', enterKeyHint: 'search' });
-  const onMap = el('button', { type: 'button', textContent: 'On map', onclick: () => pick(slot) });
+  const input = el('input', { type: 'search', id: `${slot}-text`, autocomplete: 'off', enterKeyHint: 'search' });
+  const onMap = el('button', { type: 'button', onclick: () => pick(slot) });
   const found = el('ul', { className: 'found' });
-  const form = el('form', {}, el('label', { htmlFor: input.id, textContent: f.label }), input, el('button', { textContent: 'Find' }), onMap);
+  const label = el('label', { htmlFor: input.id }), find = el('button');
+  label.dataset.t = f.label;
+  find.dataset.t = 'find';
+  const form = el('form', {}, label, input, find, onMap);
   form.onsubmit = async e => {
     e.preventDefault();
     const text = input.value.trim();
     if (!text) return;
-    found.replaceChildren(el('li', { className: 'soft', textContent: 'Searching…' }));
+    found.replaceChildren(el('li', { className: 'soft', textContent: t('searching') }));
     try {
-      const hits = await services.search(text, f.near());
+      const hits = await services.search(text, f.near(), language());
       const choose = hit => { input.value = ''; setPoint(slot, hit); };
       if (hits.length === 1) return choose(hits[0]);
-      found.replaceChildren(...hits.map(h => el('li', {},
-        el('button', { type: 'button', onclick: () => choose(h) }, h.name, el('small', { textContent: h.kind ? `${h.kind} · ${h.detail}` : h.detail })))));
-      if (!hits.length) found.append(el('li', { className: 'soft', textContent: 'Nothing found. Try adding the city, or set it on the map.' }));
+      found.replaceChildren(...hits.map(h => el('li', {}, el('button', { type: 'button', onclick: () => choose(h) },
+        h.name, el('small', { textContent: [kind(h.type), h.detail].filter(Boolean).join(' · ') })))));
+      if (!hits.length) found.append(el('li', { className: 'soft', textContent: t('nothingFound') }));
     } catch (error) {
-      found.replaceChildren(el('li', { className: 'soft', textContent: error.message }));
+      found.replaceChildren(el('li', { className: 'soft', textContent: words(error) }));
     }
   };
   Object.assign(f, { input, onMap, found });
@@ -181,6 +191,7 @@ function makeMap(container) {
   const map = new maplibregl.Map({
     container, style: STYLE, center: [10, 50], zoom: 3, minZoom: 2, maxZoom: 20,
     dragRotate: false, pitchWithRotate: false, touchPitch: false, renderWorldCopies: false,
+    cooperativeGestures: matchMedia('(pointer: coarse)').matches,
   });
   map.touchZoomRotate.disableRotation();
   map.keyboard.disableRotation();
@@ -200,7 +211,7 @@ function makeMap(container) {
     map.ready = true;
     render();
   });
-  map.on('error', () => { problems.map = 'The map (OpenFreeMap) could not be loaded completely.'; renderProblems(); });
+  map.on('error', () => { problems.map = new core.Problem('mapDown'); renderProblems(); });
   map.on('sourcedata', e => {   // a map tile arrived again (own shapes are geojson and say nothing about the server)
     if (e.tile && e.source.type !== 'geojson' && problems.map) { delete problems.map; renderProblems(); }
   });
@@ -209,17 +220,18 @@ function makeMap(container) {
     const slot = picking;
     picking = null;
     const { lng, lat } = e.lngLat.wrap();
-    setPoint(slot, { name: slot === 'place' ? 'New place' : 'Point on the map', lat, lon: lng });
+    setPoint(slot, { name: t(slot === 'place' ? 'newPlace' : 'mapPoint'), lat, lon: lng });
   });
   map.on('movestart', e => { if (e.originalEvent) autofit = false; });
   map.markers = [];
   return map;
 }
 let tripMap, homeMap;
+renderTexts();   // before the maps, so the page is labelled even if they fail
 try {
   [tripMap, homeMap] = ['tripmap', 'homemap'].map(makeMap);
 } catch (error) {
-  $('headline').textContent = 'This browser cannot draw the maps. Is WebGL switched off?';
+  $('headline').textContent = t('webgl');
   throw error;
 }
 const mapOf = slot => (slot === 'home' || slot === 'place' ? homeMap : tripMap);
@@ -285,13 +297,13 @@ function renderMaps() {
     route: lineShape(data.match?.line),
     'ghost-reach': shape(both && moved(data.reachTrip?.[ring])),
     'ghost-route': lineShape(both && line && core.moveShape(line, trip.from, saved.home)),
-  }, [...saved.places.map(p => [p, `home${likely.some(l => id(l) === id(p)) ? '' : ' faint'}`]), [saved.home, 'home big']]);
+  }, [...saved.places.map(p => [p, `home${likely.some(l => id(l) === id(p)) ? '' : ' faint'}`]), [saved.home && { ...saved.home, name: example ? saved.home.name : t('home') }, 'home big']]);
 
   $('tripfig').hidden = tab === 'places';
-  $('tripcap').replaceChildren(el('b', { className: 'trip', textContent: trip.from ? `Around ${trip.from.name}` : 'Around your hotel' }));
-  $('homecap').replaceChildren(el('b', { className: 'home', textContent: `Around ${saved.home?.name || 'home'}` }));
+  $('tripcap').replaceChildren(el('b', { className: 'trip', textContent: trip.from ? t('around', trip.from) : t('aroundHotel') }));
+  $('homecap').replaceChildren(el('b', { className: 'home', textContent: example ? t('around', saved.home) : t('aroundHome') }));
   if (both && tab === 'compare') {
-    $('homecap').append(el('span', {}, el('i'), 'from home'), el('span', {}, el('i', { className: 'ghost' }), 'as on the trip'));
+    $('homecap').append(el('span', {}, el('i'), t('fromHome')), el('span', {}, el('i', { className: 'ghost' }), t('asOnTrip')));
   }
   for (const map of [tripMap, homeMap]) {
     map.getContainer().classList.toggle('picking', !!picking && mapOf(picking) === map);
@@ -300,12 +312,10 @@ function renderMaps() {
   if (autofit) fit();
 }
 
-const HEADLINE = {
-  like: ([a]) => `About like home → ${a}`,
-  between: ([a, b]) => `Between home → ${a} and → ${b}`,
-  shorter: ([a]) => `Shorter than home → ${a}`,
-  longer: ([a], f) => `About ${f.toFixed(1)} times home → ${a}`,
-};
+function headline({ kind: how, places: [a, b], factor }) {
+  const values = { a: a.name, b: b?.name, f: factor && core.fmtNumber(factor, language()) };
+  return t(how, values).replaceAll('→ ', '→\u00a0');
+}
 
 function renderAnswer() {
   const { from, to } = trip, { walk } = data, m = match();
@@ -314,34 +324,32 @@ function renderAnswer() {
   facts.replaceChildren();
   if (!walk) {
     const waiting = from && to && !problems.walk;
-    $('headline').textContent = waiting ? 'Calculating the walk…' : 'How far is it, compared to home?';
-    if (!waiting && !saved.home) {
-      facts.append('Set your home and a few places you know under ', el('b', { textContent: 'My places' }), ' first, or ',
-        el('button', { textContent: 'try an example', onclick: showExample }));
-    } else if (!waiting) facts.append('Enter where you stay and where you want to go.');
+    $('headline').textContent = t(waiting ? 'calculating' : 'start');
+    if (waiting) return;
+    facts.append(t(saved.home ? 'startTrip' : 'startSetup'));
+    if (!example) facts.append(' ', el('button', { textContent: t('tryExample'), onclick: showExample }));
     return;
   }
-  const length = `${core.fmtMin(walk.time)}, ${core.fmtKm(walk.km)}`;
-  $('headline').textContent = m && m.kind !== 'none' ? HEADLINE[m.kind](m.places.map(p => p.name), m.factor).replaceAll('→ ', '→\u00a0') : length;
+  const length = `${core.fmtMin(walk.time)}, ${core.fmtKm(walk.km, language())}`;
+  $('headline').textContent = m && m.kind !== 'none' ? headline(m) : length;
   const over = core.isOver(walk.time, saved.limit);
-  facts.append(el('b', { className: 'trip', textContent: length }), ` from ${from.name} to ${to.name}. `,
-    over ? 'Over your walking limit. ' : 'Within your walking limit.');
+  facts.append(el('b', { className: 'trip', textContent: length }), ` ${t('fromTo', { from: from.name, to: to.name })} ${t(over ? 'over' : 'within')} `);
   if (over) {
     facts.append(el('a', {
-      textContent: 'Look up public transport', target: '_blank', rel: 'noopener',
+      textContent: t('transit'), target: '_blank', rel: 'noopener',
       href: `https://www.google.com/maps/dir/?${new URLSearchParams({ api: 1, origin: id(from), destination: id(to), travelmode: 'transit' })}`,
-    }), ' (Google Maps).');
+    }), ' (Google Maps). ');
   }
-  if (!m && saved.places.length && !problems.times) facts.append(' Comparing with your places…');
-  if (m?.kind === 'none' || !saved.places.length) facts.append(' Add places you know under “My places” to compare.');
+  if (!m && saved.places.length && !problems.times) facts.append(t('comparing'));
+  if (m?.kind === 'none' || !saved.places.length) facts.append(t('addPlaces'));
   if (!m || m.kind === 'none') return;
 
   const sorted = timed().filter(p => p.time != null).sort((a, b) => a.time - b.time);
   const cut = sorted.filter(p => p.time <= walk.time).length;
-  const rows = [...sorted.slice(Math.max(0, cut - 3), cut), { name: 'This walk', time: walk.time, own: true }, ...sorted.slice(cut, cut + 3)];
+  const rows = [...sorted.slice(Math.max(0, cut - 3), cut), { name: t('thisWalk'), time: walk.time, own: true }, ...sorted.slice(cut, cut + 3)];
   const max = Math.max(saved.limit * 60, ...rows.map(r => r.time));
   bars.append(...rows.map(r => {
-    const bar = el('i'), mark = el('b', { title: 'Your walking limit' });
+    const bar = el('i'), mark = el('b', { title: t('yourLimit') });
     bar.style.width = `${100 * r.time / max}%`;
     mark.style.left = `calc(${100 * saved.limit * 60 / max}% - 2px)`;
     return el('li', { className: r.own ? 'this' : '' }, el('span', { className: 'name', textContent: r.name }),
@@ -357,27 +365,29 @@ function renderPlaces() {
   if (key !== listed) {
     listed = key;
     list.replaceChildren(...saved.places.map((_, i) => {
-      const name = el('input', { maxLength: 80, ariaLabel: 'Name of the place' });
+      const name = el('input', { maxLength: 80 });
       name.onchange = () => { saved.places[i].name = name.value.trim() || saved.places[i].name; store(); render(); };
       name.onkeydown = e => { if (e.key === 'Enter') name.blur(); };
       return el('li', {}, name, el('span', { className: 'soft' }),
-        el('button', { textContent: 'Remove', onclick: () => { saved.places.splice(i, 1); update(); } }));
+        el('button', { onclick: () => { saved.places.splice(i, 1); update(); } }));
     }));
   }
   saved.places.forEach((p, i) => {
     const [name, note, remove] = list.children[i].children, time = data.times?.[i];
     if (name !== document.activeElement) name.value = p.name;
-    note.textContent = time != null ? core.fmtMin(time) : data.times ? 'no route' : problems.times || !saved.home ? '' : '…';
-    remove.ariaLabel = `Remove ${p.name}`;
+    name.ariaLabel = t('placeName');
+    remove.textContent = t('remove');
+    note.textContent = time != null ? core.fmtMin(time) : data.times ? t('noRoute') : problems.times || !saved.home ? '' : '…';
+    remove.ariaLabel = t('removeOf', p);
   });
 }
 
 function renderProblems() {
-  const texts = [...new Set(Object.values(problems))];
+  const texts = [...new Set(Object.values(problems).map(words))];
   $('problemsbox').hidden = !texts.length;
   $('problems').replaceChildren(...texts.map(t => el('p', { textContent: t })));
   if (texts.length) {
-    $('problems').append(el('button', { textContent: 'Try again', onclick: () => {
+    $('problems').append(el('button', { textContent: t('retry'), onclick: () => {
       for (const map of [tripMap, homeMap]) if (!map.ready) map.setStyle(STYLE);
       for (const name of Object.keys(problems)) { delete problems[name]; delete asked[name]; }
       update();
@@ -386,19 +396,21 @@ function renderProblems() {
 }
 
 function render() {
-  for (const name of ['compare', 'places']) {
+  document.body.dataset.tab = tab;
+  $('examplebar').hidden = !example || tab === 'help';
+  for (const name of TABS) {
     $(name).hidden = tab !== name;
     $(`tab-${name}`).setAttribute('aria-selected', tab === name);
   }
-  const points = { from: trip.from, to: trip.to, home: saved.home, place: null };
+  const points = { from: trip.from, to: trip.to, home: saved.home && { name: example ? saved.home.name : t('home') }, place: null };
   for (const [slot, f] of Object.entries(FIELDS)) {
     f.onMap.setAttribute('aria-pressed', picking === slot);
-    f.onMap.textContent = picking === slot ? 'Tap map' : 'On map';
+    f.onMap.textContent = t(picking === slot ? 'tapMap' : 'onMap');
     f.input.toggleAttribute('data-set', !!points[slot]);
-    f.input.placeholder = points[slot]?.name ?? f.hint;
+    f.input.placeholder = points[slot]?.name ?? t(f.hint);
   }
   $('limit').value = saved.limit;
-  $('limittext').textContent = `My walking limit: ${saved.limit} min`;
+  $('limittext').textContent = t('limit', { n: saved.limit });
   [...$('ring').querySelectorAll('button')].forEach(b => b.setAttribute('aria-pressed', +b.value === ring));
   $('save').disabled = !!example || !(saved.home || saved.places.length);
   renderAnswer();
@@ -407,18 +419,42 @@ function render() {
   renderMaps();
 }
 
+// --- language ----------------------------------------------------------------------------
+// Fills in the fixed texts; everything else gets its words in render().
+function renderTexts() {
+  document.documentElement.lang = language();
+  document.querySelectorAll('[data-t]').forEach(e => { e.textContent = t(e.dataset.t); });
+  document.querySelectorAll('[data-label]').forEach(e => { e.ariaLabel = t(e.dataset.label); });
+  document.querySelectorAll('.maplibregl-mobile-message').forEach(e => { e.textContent = t('twoFingers'); });
+  $('manual').replaceChildren(...help().flatMap(([title, items]) => [
+    el('h2', { textContent: title }), el('ul', {}, ...items.map(textContent => el('li', { textContent }))),
+  ]));
+}
+$('language').append(...Object.entries(LANGUAGES).map(([value, { name }]) => el('option', { value, textContent: name })));
+$('language').value = language();
+$('language').onchange = e => {
+  setLanguage(e.target.value);
+  for (const f of Object.values(FIELDS)) f.found.replaceChildren();
+  renderTexts();
+  render();
+};
+
 // --- controls ----------------------------------------------------------------------------
 $('ring').append(...RINGS.map(r => el('button', { value: r, textContent: `${r} min`, onclick: () => { ring = r; autofit = true; render(); } })));
-for (const name of ['compare', 'places']) $(`tab-${name}`).onclick = () => { tab = name; picking = null; autofit = true; render(); };
-$('limit').oninput = e => { saved.limit = +e.target.value; store(); $('limittext').textContent = `My walking limit: ${saved.limit} min`; renderAnswer(); };
+function show(name) { tab = name; picking = null; autofit = true; render(); }
+for (const name of TABS) $(`tab-${name}`).onclick = () => show(name);
+$('limit').oninput = e => { saved.limit = +e.target.value; store(); $('limittext').textContent = t('limit', { n: saved.limit }); renderAnswer(); };
 
 function showExample() {
-  example ??= saved;
+  example ??= { saved, trip };
   saved = { ...structuredClone(EXAMPLE.saved), limit: saved.limit };
   trip = { from: EXAMPLE.from, to: EXAMPLE.to };
-  autofit = true;
+  show('compare');
   update();
+  scrollTo(0, 0);
 }
+$('helpexample').onclick = showExample;
+$('endexample').onclick = () => { leaveExample(); autofit = true; update(); };
 
 $('save').onclick = () => {
   const url = URL.createObjectURL(new Blob([core.makeBackup(saved)], { type: 'application/json' }));
@@ -431,7 +467,7 @@ $('file').onchange = async e => {
   e.target.value = '';
   if (!file) return;
   try {
-    if (file.size > 1e6) throw new Error('This file is too large for a Walk Views backup.');
+    if (file.size > 1e6) throw new core.Problem('fileTooLarge');
     const read = core.parseBackup(await file.text());
     leaveExample();
     saved = read;
@@ -439,7 +475,7 @@ $('file').onchange = async e => {
     autofit = true;
     update();
   } catch (error) {
-    problems.file = error.message;
+    problems.file = error;
     render();
   }
 };
@@ -451,4 +487,5 @@ function sync() { if (readStored()) update(); }
 addEventListener('storage', sync);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
 
+renderTexts();
 update();

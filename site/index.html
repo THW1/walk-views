@@ -4,7 +4,8 @@
 Purpose:     Page and styles of Walk Views; behaviour is in app.js.
 Decisions:   Two colours carry the meaning everywhere: orange = the trip, blue = home.
              Light theme only, because the map style (Positron) is light.
-Constraints: The Content-Security-Policy lists every host the page may talk to; a new service
+Constraints: data-t / data-label hold the key of a text in lang/*.js; app.js fills them in.
+             The Content-Security-Policy lists every host the page may talk to; a new service
              in services.js needs an entry here. blob: is needed by MapLibre's workers.
 Invariants:  Inputs stay at 16 px or more, otherwise iOS zooms the page on focus.
 === END CONTEXT === -->
@@ -29,9 +30,10 @@ button:disabled{opacity:.45;cursor:default;border-color:var(--line)}
 .soft{color:var(--soft);font-size:14px}
 .trip{color:var(--trip)}.home{color:var(--home)}
 
-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 16px;border-bottom:1px solid var(--line)}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;padding:8px 16px 0;border-bottom:1px solid var(--line)}
+header select{order:1;height:44px;margin-left:auto;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:#fff;color:inherit;font:inherit}
 h1{font-size:19px}
-nav{display:flex;gap:4px}
+nav{order:2;display:flex;flex:1 0 100%;gap:4px;margin:0 -14px}
 nav button{border:0;border-radius:0;border-bottom:3px solid transparent;color:var(--soft)}
 nav button[aria-selected=true]{color:var(--ink);border-color:var(--ink);font-weight:600}
 
@@ -57,12 +59,19 @@ nav button[aria-selected=true]{color:var(--ink);border-color:var(--ink);font-wei
 #bars .this{font-weight:700;color:var(--trip)}
 #bars .this i{background:var(--trip)}
 #bars .min{text-align:right;font-variant-numeric:tabular-nums}
-#limitrow{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:center;font-size:14px}
-input[type=range]{width:100%;height:32px;accent-color:var(--ink)}
+#limitrow{display:flex;flex-wrap:wrap;gap:0 12px;align-items:center;font-size:14px}
+input[type=range]{flex:1 1 130px;height:32px;accent-color:var(--ink)}
 #problems:not(:empty){padding:8px 12px;border-left:4px solid var(--trip);background:#fdf1ea;font-size:14px}
 #problems button{margin-top:6px}
 
-#ring{display:flex;align-items:center;gap:6px;padding:4px 16px 10px;font-size:14px}
+#examplebar{grid-template-columns:minmax(0,1fr) auto;align-items:center;background:var(--field)}
+#manual{max-width:42rem}
+#manual h2{margin:22px 0 6px;font-size:19px}
+#manual ul{padding-left:20px;list-style:disc}
+#manual li{margin:5px 0}
+body[data-tab=help] #stage{display:none}
+
+#ring{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:4px 16px 10px;font-size:14px}
 #ring button{padding:0 12px}
 #ring button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
 #maps{display:grid;gap:10px;padding:0 16px 12px}
@@ -88,7 +97,10 @@ footer a{color:inherit}
 
 @media(min-width:900px){
  body{height:100vh;display:grid;grid-template:auto minmax(0,1fr) auto/380px minmax(0,1fr)}
- header,footer{grid-column:1/-1}
+ header,footer,body[data-tab=help] #side{grid-column:1/-1}
+ header{padding-bottom:0}
+ nav{order:0;flex:none;margin:0 0 0 auto}
+ header select{margin-left:0}
  footer{padding:8px 16px}
  #side{overflow-y:auto;border-right:1px solid var(--line)}
  #stage{display:grid;grid-template-rows:auto minmax(0,1fr);padding-top:8px}
@@ -102,12 +114,16 @@ footer a{color:inherit}
 <header>
   <h1>Walk Views</h1>
   <nav role="tablist">
-    <button role="tab" id="tab-compare" aria-selected="true">Compare</button>
-    <button role="tab" id="tab-places" aria-selected="false">My places</button>
+    <button role="tab" id="tab-compare" data-t="compare" aria-selected="true"></button>
+    <button role="tab" id="tab-places" data-t="places" aria-selected="false"></button>
+    <button role="tab" id="tab-help" data-t="helpTab" aria-selected="false"></button>
   </nav>
+  <select id="language" data-label="language"></select>
 </header>
 
 <div id="side">
+  <div class="panel" id="examplebar" hidden><p data-t="exampleNote"></p><button id="endexample" data-t="endExample"></button></div>
+
   <section class="panel" id="compare">
     <div class="point trip" id="from"></div>
     <div class="point trip" id="to"></div>
@@ -121,34 +137,37 @@ footer a{color:inherit}
 
   <section class="panel" id="places" hidden>
     <div class="point home" id="home"></div>
-    <p class="soft">A nearby street corner is good enough. Home and places are stored in this browser only,
-      but their coordinates are sent to the public routing server to calculate walking times.</p>
+    <p class="soft" data-t="homeNote"></p>
     <div class="point home" id="place"></div>
     <ul id="list"></ul>
     <div class="row">
-      <button id="save">Save to file</button>
-      <button id="load">Load from file</button>
+      <button id="save" data-t="save"></button>
+      <button id="load" data-t="load"></button>
       <input type="file" id="file" accept=".json,application/json" hidden>
     </div>
-    <p class="soft">Keep a file: browsers may delete stored data of pages you rarely visit
-      (Safari after seven days of use without a visit). It also moves your places to another device.</p>
+    <p class="soft" data-t="keepNote"></p>
+  </section>
+
+  <section class="panel" id="help" hidden>
+    <div><button id="helpexample" data-t="tryExample"></button></div>
+    <div id="manual"></div>
   </section>
 
   <div class="panel" id="problemsbox" hidden><div id="problems" role="alert"></div></div>
 </div>
 
 <div id="stage">
-  <div id="ring" role="group" aria-label="Walking time shown on the maps"><span>Reach on foot:</span></div>
+  <div id="ring" role="group" data-label="reachLabel"><span data-t="reach"></span></div>
   <div id="maps">
     <figure id="tripfig"><figcaption id="tripcap"></figcaption><div class="map" id="tripmap"></div></figure>
     <figure id="homefig"><figcaption id="homecap"></figcaption><div class="map" id="homemap"></div></figure>
   </div>
 </div>
 
-<footer>Data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> ·
-  Map: <a href="https://openfreemap.org">OpenFreeMap</a> ·
-  Walking times: <a href="https://github.com/valhalla/valhalla">Valhalla</a>, server by <a href="https://www.fossgis.de">FOSSGIS e.V.</a> ·
-  Search: <a href="https://nominatim.org">Nominatim</a></footer>
+<footer><span data-t="footData"></span> © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> ·
+  <span data-t="footMap"></span>: <a href="https://openfreemap.org">OpenFreeMap</a> ·
+  <span data-t="footTimes"></span>: <a href="https://github.com/valhalla/valhalla">Valhalla</a>, <span data-t="footServer"></span> <a href="https://www.fossgis.de">FOSSGIS e.V.</a> ·
+  <span data-t="footSearch"></span>: <a href="https://nominatim.org">Nominatim</a></footer>
 
 <script src="vendor/maplibre-gl.js"></script>
 <script type="module" src="app.js"></script>
