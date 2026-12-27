@@ -54,8 +54,8 @@ const EXAMPLE = {
 let saved = { home: null, places: [], limit: core.DEFAULT_LIMIT };
 let trip = { from: null, to: null };
 let example = null;     // while the example is shown: the own { saved, trip } it replaces
-let ring = 20, tab = 'compare', picking = null, autofit = true;
-const data = {};        // answers of the services by name: walk, times, match, reachTrip, reachHome
+let ring = 20, tab = 'compare', picking = null, autofit = true, suggesting = false;
+const data = {};        // answers of the services by name: walk, times, match, reachTrip, reachHome, hints
 const asked = {};       // what each of them was asked for
 const problems = {};    // by cause: core.Problem
 
@@ -119,9 +119,14 @@ function update() {
   want('match', like && `${id(home)}|${id(like)}`, w => services.walk(home, like, w));
   want('reachTrip', from && id(from), w => services.reach(from, RINGS, w));
   want('reachHome', home && id(home), w => services.reach(home, RINGS, w));
+  want('hints', suggesting && home && !example && `${id(home)}|${language()}`, w => services.suggest(home, language(), w).then(newOnes));
   store();
   render();
 }
+
+// Leaves out what stands next to a place the user already has, probably under another name. Done once, when the
+// list arrives: later the rows must not move under the finger.
+const newOnes = hints => hints?.filter(h => !saved.places.some(p => id(p) !== id(h) && Math.hypot(...core.toLocal([p.lon, p.lat], h)) < 100));
 
 const timed = () => (data.times ? saved.places.map((p, i) => ({ ...p, time: data.times[i] })) : []);
 const match = () => (data.walk && data.times ? core.matchWalk(data.walk.time, timed()) : null);
@@ -388,6 +393,29 @@ function renderPlaces() {
   });
 }
 
+// The list is rebuilt only when it is a new one, for the same reason as in renderPlaces().
+let hinted = null;
+function renderHints() {
+  const { hints } = data, own = h => saved.places.findIndex(p => id(p) === id(h));
+  const [note, list] = $('hints').children;
+  $('suggest').disabled = !saved.home || !!example;
+  $('suggest').textContent = t(suggesting ? 'hideHints' : 'suggest');
+  $('hints').hidden = !suggesting || !!example || !!problems.hints;
+  note.textContent = t(!hints ? 'searching' : hints.length ? 'hintsNote' : 'noHints');
+  if (hints !== hinted) {
+    hinted = hints;
+    list.replaceChildren(...(hints ?? []).map(h => {
+      const tick = el('input', { type: 'checkbox' });
+      tick.onchange = () => {
+        if (own(h) < 0) setPoint('place', h);
+        else { saved.places.splice(own(h), 1); update(); }
+      };
+      return el('li', {}, el('label', {}, tick, el('span', { textContent: h.name }), el('span', { className: 'soft', textContent: core.fmtMin(h.time) })));
+    }));
+  }
+  hints?.forEach((h, i) => { list.children[i].querySelector('input').checked = own(h) >= 0; });
+}
+
 function renderProblems() {
   const texts = [...new Set(Object.values(problems).map(words))];
   $('problemsbox').hidden = !texts.length;
@@ -421,6 +449,7 @@ function render() {
   $('save').disabled = !!example || !(saved.home || saved.places.length);
   renderAnswer();
   renderPlaces();
+  renderHints();
   renderProblems();
   renderMaps();
 }
@@ -443,7 +472,7 @@ $('language').onchange = e => {
   setLanguage(e.target.value);
   for (const f of Object.values(FIELDS)) f.found.replaceChildren();
   renderTexts();
-  render();
+  update();   // suggestions come from the Wikipedia of the language
 };
 
 // --- controls ----------------------------------------------------------------------------
@@ -463,6 +492,7 @@ function showExample() {
 $('helpexample').onclick = showExample;
 $('endexample').onclick = () => { leaveExample(); autofit = true; update(); };
 
+$('suggest').onclick = () => { suggesting = !suggesting; update(); };
 $('save').onclick = () => {
   const url = URL.createObjectURL(new Blob([core.makeBackup(saved)], { type: 'application/json' }));
   el('a', { href: url, download: 'walk-views-places.json' }).click();

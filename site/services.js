@@ -1,6 +1,6 @@
 // === CONTEXT ===
 // Purpose:     All requests to foreign services: walking times, routes and reach areas
-//              (Valhalla), address search (Nominatim).
+//              (Valhalla), address search (Nominatim), landmarks near home (Wikipedia).
 // Decisions:   One request per second and service, in order. Nominatim's policy demands it;
 //              the public Valhalla server is donated and rate-limited.
 //              A waiting request is dropped when its answer is no longer wanted, so quick
@@ -14,7 +14,7 @@
 // Limitations: The limit holds per open page. Nominatim counts all users of an app together, so many
 //              visitors at once would exceed it.
 // === END CONTEXT ===
-import { decodeLine, Problem, toLocal } from './core.js';
+import { decodeLine, landmarks, Problem, toLocal } from './core.js';
 
 const VALHALLA = 'https://valhalla1.openstreetmap.de';
 const NOMINATIM = 'https://nominatim.openstreetmap.org';
@@ -26,9 +26,9 @@ const queues = {};
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // Resolves to undefined when the answer is no longer wanted.
-// CTX: The only place that calls fetch. service is 'routing' or 'search' and builds the message keys <service>Down,
+// CTX: The only place that calls fetch. service is 'routing', 'search' or 'wiki' and builds the message keys <service>Down,
 // <service>Busy, <service>Error; a search for these keys in the code finds nothing.
-// Depends: site/lang/en.js:routingDown, site/lang/en.js:searchDown (and Busy, Error), site/index.html:connect-src
+// Depends: site/lang/en.js:routingDown, site/lang/en.js:searchDown, site/lang/en.js:wikiDown (and Busy, Error), site/index.html:connect-src
 function get(host, service, path, wanted = () => true) {
   const q = queues[host] ??= { tail: Promise.resolve(), last: -Infinity };
   const run = q.tail.then(async () => {
@@ -96,4 +96,19 @@ export async function search(text, near, language) {
     type: isStop(p) ? 'stop' : p.type,
     detail: p.display_name, lat: +p.lat, lon: +p.lon,
   }));
+}
+
+// CTX: Landmarks around home with walking times, nearest first; asked for only when the user presses the button.
+// Invariant: Wikipedia gets home rounded to 0.01 degrees (about 1 km), which is enough for a search within 3 km.
+// Rejected: sorting by distance (the default) — in a city the nearest 50 articles lie around one corner.
+export async function suggest(home, language, wanted) {
+  const q = new URLSearchParams({
+    action: 'query', format: 'json', formatversion: 2, origin: '*', list: 'geosearch', gsprop: 'type',
+    gscoord: `${+home.lat.toFixed(2)}|${+home.lon.toFixed(2)}`, gsradius: 3000, gslimit: 50, gssort: 'relevance',
+  });
+  const r = await get(`https://${language}.wikipedia.org`, 'wiki', `/w/api.php?${q}`, wanted);
+  if (!r) return undefined;
+  const found = landmarks(r.query?.geosearch ?? []);
+  const times = await walkTimes(home, found, wanted);
+  return times && found.map((p, i) => ({ ...p, time: times[i] })).filter(p => p.time != null).sort((a, b) => a.time - b.time);
 }

@@ -64,6 +64,13 @@ export function decodeLine(text) {
   return line;
 }
 
+// Wikipedia's hits ({title, lat, lon, type}, most relevant first) -> up to 15 places one can walk to.
+// Towns, rivers and the like have a point too, but it stands for an area. Publishers and courts are
+// "landmark" like a museum and stay in: the user ticks what is known.
+const AREAS = ['country', 'state', 'adm1st', 'adm2nd', 'adm3rd', 'city', 'isle', 'waterbody', 'river', 'mountain', 'forest', 'glacier', 'event', 'satellite'];
+export const landmarks = hits => hits.filter(h => !AREAS.includes(h.type)).slice(0, 15)
+  .map(({ title, lat, lon }) => ({ name: title.replace(/ \([^()]*\)$/, ''), lat, lon }));
+
 // CTX: Decides the headline and which walk is drawn.
 // Used-by: site/app.js::headline (`kind` is also the key of the sentence in site/lang/en.js), site/app.js::update (`closest`)
 // Invariant: SAME and the choice of the best place use the same measure, or a place within the limit can lose.

@@ -22,6 +22,9 @@ export default {
   homeNote: 'Basta un incrocio vicino. Casa e luoghi sono salvati solo in questo browser, ma le loro coordinate vengono inviate al server pubblico dei percorsi per calcolare i tempi a piedi.',
   keepNote: 'Conserva un file: i browser possono cancellare i dati delle pagine visitate di rado (Safari dopo sette giorni d’uso senza una visita). Serve anche a portare i tuoi luoghi su un altro dispositivo.',
   save: 'Salva su file', load: 'Carica da file', remove: 'Rimuovi', removeOf: 'Rimuovi {name}', placeName: 'Nome del luogo',
+  suggest: 'Suggerisci luoghi', hideHints: 'Nascondi i suggerimenti',
+  hintsNote: 'Luoghi noti vicino a casa, da Wikipedia. Spunta solo quelli di cui conosci il percorso.',
+  noHints: 'Nessun luogo noto trovato vicino a casa.',
   noRoute: 'nessun percorso', newPlace: 'Nuovo luogo', mapPoint: 'Punto sulla mappa', retry: 'Riprova',
   storeOff: 'Questo browser non salva i tuoi luoghi. Salvali su un file.',
   tooMany: 'Al massimo {n} luoghi.',
@@ -39,7 +42,10 @@ export default {
   searchDown: 'La ricerca indirizzi non risponde. Sei online?',
   searchBusy: 'La ricerca indirizzi è sovraccarica. Attendi un minuto.',
   searchError: 'La ricerca indirizzi segnala un errore ({status}).',
-  footData: 'Dati', footMap: 'Mappa', footTimes: 'Tempi a piedi', footServer: 'server di', footSearch: 'Ricerca',
+  wikiDown: 'Wikipedia non risponde. Sei online?',
+  wikiBusy: 'Wikipedia è sovraccarica. Attendi un minuto.',
+  wikiError: 'Wikipedia segnala un errore ({status}).',
+  footData: 'Dati', footMap: 'Mappa', footTimes: 'Tempi a piedi', footServer: 'server di', footSearch: 'Ricerca', footHints: 'Suggerimenti',
   kinds: {
     stop: 'punto di fermata sul binario', station: 'stazione', halt: 'fermata ferroviaria', bus_stop: 'fermata dell’autobus', aerodrome: 'aeroporto',
     hotel: 'hotel', hostel: 'ostello', guest_house: 'pensione', conference_centre: 'centro congressi', university: 'università',
@@ -53,6 +59,7 @@ export default {
     ['Da preparare una volta', [
       'Apri «I miei luoghi» e indica la tua casa: cerca l’indirizzo, oppure tocca «Mappa» e poi il punto sulla mappa.',
       'Aggiungi luoghi di cui conosci il percorso, alcuni vicini e altri più lontani (fino a 50). Da cinque a dieci bastano per iniziare.',
+      '«Suggerisci luoghi» mostra luoghi noti vicino a casa con il tempo a piedi. Spunta solo quelli di cui conosci il percorso: il confronto aiuta solo se sai com’è.',
       'Tocca un nome per cambiarlo.',
       'Tocca «Salva su file» e conserva il file. I browser possono cancellare i dati delle pagine visitate di rado.',
     ]],
@@ -82,6 +89,7 @@ export default {
     ['Privacy', [
       'Casa e luoghi sono salvati solo nel tuo browser. Non ci sono né account né server nostri.',
       'Per il calcolo, le loro coordinate vanno al server pubblico dei percorsi (FOSSGIS), gli indirizzi digitati alla ricerca indirizzi (Nominatim) e la parte visibile della mappa al server delle mappe (OpenFreeMap).',
+      '«Suggerisci luoghi» interroga anche Wikipedia. La tua posizione viene inviata solo in modo approssimativo, arrotondata a circa 1 km.',
       'Se non vuoi dare il tuo indirizzo esatto, usa un incrocio vicino.',
     ]],
   ],

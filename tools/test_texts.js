@@ -26,7 +26,7 @@ for (const [code, l] of Object.entries(LANGUAGES)) {
   // The manual quotes buttons and tabs; a renamed button must not leave it behind.
   test(`${code}: the manual names the buttons as they are`, () => {
     const manual = JSON.stringify(l.help);
-    for (const key of ['places', 'compare', 'save', 'onMap', 'noRoute', 'from', 'to']) assert.ok(manual.includes(l[key]), `${key}: ${l[key]}`);
+    for (const key of ['places', 'compare', 'save', 'suggest', 'onMap', 'noRoute', 'from', 'to']) assert.ok(manual.includes(l[key]), `${key}: ${l[key]}`);
     assert.ok(manual.includes(l.kinds.station));
     assert.ok(manual.includes(l.like.split(' → ')[0]));
   });
@@ -34,7 +34,7 @@ for (const [code, l] of Object.entries(LANGUAGES)) {
 
 test('every key is used, and every used key exists', () => {
   const code = ['app.js', 'services.js', 'core.js', 'index.html'].map(read).join('\n');
-  const built = ['routing', 'search'].flatMap(s => ['Down', 'Busy', 'Error'].map(e => s + e));
+  const built = ['routing', 'search', 'wiki'].flatMap(s => ['Down', 'Busy', 'Error'].map(e => s + e));
   for (const key of keys(en)) {
     if (['name', 'kinds', 'help', ...built].includes(key)) continue;
     assert.match(code, new RegExp(`['"]${key}['"]|\\b${key}\\b: \\(|kind: '${key}'`), `unused: ${key}`);

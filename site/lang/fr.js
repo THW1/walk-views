@@ -22,6 +22,9 @@ export default {
   homeNote: 'Un coin de rue voisin suffit. La maison et les lieux sont enregistrés uniquement dans ce navigateur, mais leurs coordonnées sont envoyées au serveur public d’itinéraires pour calculer les temps de marche.',
   keepNote: 'Gardez un fichier : les navigateurs peuvent effacer les données des pages rarement visitées (Safari après sept jours d’utilisation sans visite). Il sert aussi à transférer vos lieux vers un autre appareil.',
   save: 'Enregistrer un fichier', load: 'Charger un fichier', remove: 'Supprimer', removeOf: 'Supprimer {name}', placeName: 'Nom du lieu',
+  suggest: 'Proposer des lieux', hideHints: 'Masquer les propositions',
+  hintsNote: 'Lieux connus près de chez vous, d’après Wikipédia. Cochez seulement ceux dont vous connaissez le trajet.',
+  noHints: 'Aucun lieu connu trouvé près de chez vous.',
   noRoute: 'aucun trajet', newPlace: 'Nouveau lieu', mapPoint: 'Point sur la carte', retry: 'Réessayer',
   storeOff: 'Ce navigateur n’enregistre pas vos lieux. Sauvegardez-les dans un fichier.',
   tooMany: '{n} lieux au maximum.',
@@ -39,7 +42,10 @@ export default {
   searchDown: 'La recherche d’adresses ne répond pas. Êtes-vous en ligne ?',
   searchBusy: 'La recherche d’adresses est surchargée. Patientez une minute.',
   searchError: 'La recherche d’adresses signale une erreur ({status}).',
-  footData: 'Données', footMap: 'Carte', footTimes: 'Temps de marche', footServer: 'serveur de', footSearch: 'Recherche',
+  wikiDown: 'Wikipédia ne répond pas. Êtes-vous en ligne ?',
+  wikiBusy: 'Wikipédia est surchargée. Patientez une minute.',
+  wikiError: 'Wikipédia signale une erreur ({status}).',
+  footData: 'Données', footMap: 'Carte', footTimes: 'Temps de marche', footServer: 'serveur de', footSearch: 'Recherche', footHints: 'Propositions',
   kinds: {
     stop: 'point d’arrêt sur la voie', station: 'gare', halt: 'halte', bus_stop: 'arrêt de bus', aerodrome: 'aéroport',
     hotel: 'hôtel', hostel: 'auberge de jeunesse', guest_house: 'chambre d’hôtes', conference_centre: 'centre de congrès', university: 'université',
@@ -53,6 +59,7 @@ export default {
     ['À préparer une fois', [
       'Ouvrez « Mes lieux » et indiquez votre maison : cherchez l’adresse, ou touchez « Carte » puis l’endroit sur la carte.',
       'Ajoutez des lieux dont vous connaissez le trajet, certains proches, d’autres plus éloignés (50 au maximum). Cinq à dix suffisent pour commencer.',
+      '« Proposer des lieux » affiche des lieux connus près de chez vous avec leur temps de marche. Cochez seulement ceux dont vous connaissez le trajet : la comparaison n’aide que si vous savez à quoi il ressemble.',
       'Touchez un nom pour le modifier.',
       'Touchez « Enregistrer un fichier » et gardez ce fichier. Les navigateurs peuvent effacer les données des pages rarement visitées.',
     ]],
@@ -82,6 +89,7 @@ export default {
     ['Vie privée', [
       'La maison et les lieux sont enregistrés uniquement dans votre navigateur. Il n’y a ni compte ni serveur à nous.',
       'Pour le calcul, leurs coordonnées vont au serveur public d’itinéraires (FOSSGIS), les adresses saisies à la recherche d’adresses (Nominatim) et la partie visible de la carte au serveur de cartes (OpenFreeMap).',
+      '« Proposer des lieux » interroge aussi Wikipédia. Votre position n’y est envoyée qu’approximativement, arrondie à 1 km environ.',
       'Si vous ne voulez pas donner votre adresse exacte, prenez un coin de rue voisin.',
     ]],
   ],

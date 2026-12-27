@@ -23,6 +23,9 @@ export default {
   homeNote: 'A nearby street corner is good enough. Home and places are stored in this browser only, but their coordinates are sent to the public routing server to calculate walking times.',
   keepNote: 'Keep a file: browsers may delete stored data of pages you rarely visit (Safari after seven days of use without a visit). It also moves your places to another device.',
   save: 'Save to file', load: 'Load from file', remove: 'Remove', removeOf: 'Remove {name}', placeName: 'Name of the place',
+  suggest: 'Suggest places', hideHints: 'Hide suggestions',
+  hintsNote: 'Landmarks near your home, from Wikipedia. Tick only those you know the walk to.',
+  noHints: 'No landmarks found near your home.',
   noRoute: 'no route', newPlace: 'New place', mapPoint: 'Point on the map', retry: 'Try again',
   storeOff: 'This browser does not store your places. Save them to a file.',
   tooMany: 'At most {n} places.',
@@ -40,7 +43,10 @@ export default {
   searchDown: 'The address search does not answer. Are you online?',
   searchBusy: 'The address search is busy. Please wait a minute.',
   searchError: 'The address search reports an error ({status}).',
-  footData: 'Data', footMap: 'Map', footTimes: 'Walking times', footServer: 'server by', footSearch: 'Search',
+  wikiDown: 'Wikipedia does not answer. Are you online?',
+  wikiBusy: 'Wikipedia is busy. Please wait a minute.',
+  wikiError: 'Wikipedia reports an error ({status}).',
+  footData: 'Data', footMap: 'Map', footTimes: 'Walking times', footServer: 'server by', footSearch: 'Search', footHints: 'Suggestions',
   kinds: {
     stop: 'stopping point on the track', station: 'station', halt: 'small station', bus_stop: 'bus stop', aerodrome: 'airport',
     hotel: 'hotel', hostel: 'hostel', guest_house: 'guest house', conference_centre: 'conference centre', university: 'university',
@@ -54,6 +60,7 @@ export default {
     ['Set up once', [
       'Open “My places” and set your home: search for the address, or tap “On map” and then the map.',
       'Add places you know the walk to, some near and some far (up to 50). Five to ten are enough to start.',
+      '“Suggest places” lists landmarks near your home with their walking times. Tick only those you know the walk to: a comparison helps only if you know how it feels.',
       'Tap a name to change it.',
       'Tap “Save to file” and keep the file. Browsers may delete stored data of pages you rarely visit.',
     ]],
@@ -83,6 +90,7 @@ export default {
     ['Privacy', [
       'Home and places are stored in your browser only. There is no account and no server of our own.',
       'To calculate, their coordinates go to the public routing server (FOSSGIS), typed addresses to the address search (Nominatim), and the visible map section to the map server (OpenFreeMap).',
+      '“Suggest places” also asks Wikipedia for landmarks. It gets your position only roughly, rounded to about 1 km.',
       'If you do not want to give your exact address, use a nearby street corner.',
     ]],
   ],

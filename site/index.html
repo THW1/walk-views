@@ -12,7 +12,7 @@ Invariants:  Inputs stay at 16 px or more, otherwise iOS zooms the page on focus
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://tiles.openfreemap.org https://valhalla1.openstreetmap.de https://nominatim.openstreetmap.org; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://tiles.openfreemap.org https://valhalla1.openstreetmap.de https://nominatim.openstreetmap.org https://*.wikipedia.org; base-uri 'none'; form-action 'none'">
 <title>Walk Views</title>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
 <style>
@@ -88,6 +88,9 @@ figcaption i.ghost{border:2px dashed var(--trip);background:none}
 .pin.big::before{width:15px;height:15px}
 .pin.faint{font-weight:400}
 
+#hints ul{margin-top:6px}
+#hints label{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px;align-items:center;min-height:44px;border-bottom:1px solid var(--line);cursor:pointer}
+#hints input{width:20px;height:20px;margin:0;accent-color:var(--home)}
 #list li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line)}
 #list input{height:44px;padding:0 6px;border:1px solid transparent;border-radius:6px;background:none}
 #list input:hover,#list input:focus{border-color:var(--line);background:var(--field)}
@@ -139,6 +142,8 @@ footer a{color:inherit}
     <div class="point home" id="home"></div>
     <p class="soft" data-t="homeNote"></p>
     <div class="point home" id="place"></div>
+    <div><button id="suggest"></button></div>
+    <div id="hints" hidden><p class="soft"></p><ul></ul></div>
     <ul id="list"></ul>
     <div class="row">
       <button id="save" data-t="save"></button>
@@ -167,7 +172,8 @@ footer a{color:inherit}
 <footer><span data-t="footData"></span> © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> ·
   <span data-t="footMap"></span>: <a href="https://openfreemap.org">OpenFreeMap</a> ·
   <span data-t="footTimes"></span>: <a href="https://github.com/valhalla/valhalla">Valhalla</a>, <span data-t="footServer"></span> <a href="https://www.fossgis.de">FOSSGIS e.V.</a> ·
-  <span data-t="footSearch"></span>: <a href="https://nominatim.org">Nominatim</a></footer>
+  <span data-t="footSearch"></span>: <a href="https://nominatim.org">Nominatim</a> ·
+  <span data-t="footHints"></span>: <a href="https://www.wikipedia.org">Wikipedia</a></footer>
 
 <script src="vendor/maplibre-gl.js"></script>
 <script type="module" src="app.js"></script>

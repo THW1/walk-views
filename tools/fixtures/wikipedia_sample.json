@@ -1,0 +1,14 @@
+{"query":{"geosearch":[
+{"title":"Hamburg","lat":53.550556,"lon":9.993333,"type":"adm1st"},
+{"title":"Universität Hamburg","lat":53.566944,"lon":9.983889,"type":"landmark"},
+{"title":"Deutsches Schauspielhaus","lat":53.554314,"lon":10.008858,"type":"building"},
+{"title":"Thalia Theater (Hamburg)","lat":53.551972222222,"lon":9.9982777777778,"type":"landmark"},
+{"title":"Rowohlt Verlag","lat":53.554661,"lon":10.007492,"type":"landmark"},
+{"title":"Hamburger Kunsthalle","lat":53.555,"lon":10.002777777778,"type":"landmark"},
+{"title":"Hamburger Hafen","lat":53.54,"lon":9.9827777777778,"type":"waterbody"},
+{"title":"Hamburg-St. Pauli","lat":53.557,"lon":9.964,"type":"city"},
+{"title":"Alster","lat":53.544509,"lon":9.983679,"type":"waterbody"},
+{"title":"Hamburg Hauptbahnhof","lat":53.552778,"lon":10.006389,"type":"railwaystation"},
+{"title":"Elbphilharmonie","lat":53.541416666667,"lon":9.9841944444444,"type":"building"},
+{"title":"Hauptkirche Sankt Michaelis","lat":53.548333333333,"lon":9.9788888888889,"type":"landmark"}
+]}}

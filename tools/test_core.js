@@ -98,6 +98,17 @@ test('backup files: round trip, and refusal of broken ones', () => {
   assert.equal(long.limit, 25);
 });
 
+test('landmarks from a real Wikipedia answer', () => {
+  const { query } = JSON.parse(readFileSync(new URL('./fixtures/wikipedia_sample.json', import.meta.url)));
+  const names = c.landmarks(query.geosearch).map(p => p.name);
+  assert.deepEqual(names, ['Universität Hamburg', 'Deutsches Schauspielhaus', 'Thalia Theater', 'Rowohlt Verlag',
+    'Hamburger Kunsthalle', 'Hamburg Hauptbahnhof', 'Elbphilharmonie', 'Hauptkirche Sankt Michaelis']);
+  assert.deepEqual(Object.keys(c.landmarks(query.geosearch)[0]), ['name', 'lat', 'lon']);
+  const many = Array.from({ length: 40 }, (_, i) => ({ title: `L${i}`, lat: 1, lon: i / 100, type: null }));
+  assert.equal(c.landmarks(many).length, 15);
+  assert.equal(c.landmarks([{ title: '(Untitled)', lat: 1, lon: 1 }])[0].name, '(Untitled)');
+});
+
 test('home is always called Home, and points up to the edge of the map are kept', () => {
   const text = JSON.stringify({ v: 1, home: { name: 'Some Street 1', lat: 53, lon: 10 }, places: [{ name: 'N', lat: 85.05, lon: 10 }] });
   assert.equal(c.parseBackup(text).home.name, 'Home');

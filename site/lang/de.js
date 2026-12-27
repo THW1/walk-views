@@ -22,6 +22,9 @@ export default {
   homeNote: 'Eine Straßenecke in der Nähe genügt. Zuhause und Orte werden nur in diesem Browser gespeichert. Ihre Koordinaten gehen aber an den öffentlichen Routing-Server, der die Gehzeiten berechnet.',
   keepNote: 'Bewahre eine Datei auf: Browser können gespeicherte Daten selten besuchter Seiten löschen (Safari nach sieben Tagen Nutzung ohne Besuch). Mit der Datei kommen deine Orte auch auf ein anderes Gerät.',
   save: 'In Datei speichern', load: 'Aus Datei laden', remove: 'Entfernen', removeOf: '{name} entfernen', placeName: 'Name des Ortes',
+  suggest: 'Orte vorschlagen', hideHints: 'Vorschläge ausblenden',
+  hintsNote: 'Bekannte Orte in der Nähe, aus Wikipedia. Hake nur die an, zu denen du den Weg kennst.',
+  noHints: 'Keine bekannten Orte in der Nähe gefunden.',
   noRoute: 'kein Weg', newPlace: 'Neuer Ort', mapPoint: 'Punkt auf der Karte', retry: 'Erneut versuchen',
   storeOff: 'Dieser Browser speichert deine Orte nicht. Sichere sie in einer Datei.',
   tooMany: 'Höchstens {n} Orte.',
@@ -39,7 +42,10 @@ export default {
   searchDown: 'Die Adresssuche antwortet nicht. Bist du online?',
   searchBusy: 'Die Adresssuche ist ausgelastet. Bitte warte eine Minute.',
   searchError: 'Die Adresssuche meldet einen Fehler ({status}).',
-  footData: 'Daten', footMap: 'Karte', footTimes: 'Gehzeiten', footServer: 'Server von', footSearch: 'Suche',
+  wikiDown: 'Wikipedia antwortet nicht. Bist du online?',
+  wikiBusy: 'Wikipedia ist ausgelastet. Bitte warte eine Minute.',
+  wikiError: 'Wikipedia meldet einen Fehler ({status}).',
+  footData: 'Daten', footMap: 'Karte', footTimes: 'Gehzeiten', footServer: 'Server von', footSearch: 'Suche', footHints: 'Vorschläge',
   kinds: {
     stop: 'Haltepunkt am Gleis', station: 'Bahnhof', halt: 'Haltepunkt', bus_stop: 'Bushaltestelle', aerodrome: 'Flughafen',
     hotel: 'Hotel', hostel: 'Hostel', guest_house: 'Pension', conference_centre: 'Kongresszentrum', university: 'Universität',
@@ -53,6 +59,7 @@ export default {
     ['Einmal einrichten', [
       'Öffne „Meine Orte“ und lege dein Zuhause fest: Suche die Adresse, oder tippe auf „Karte“ und dann auf die Stelle in der Karte.',
       'Füge Orte hinzu, zu denen du den Weg kennst, einige nahe und einige weiter weg (bis zu 50). Fünf bis zehn reichen für den Anfang.',
+      '„Orte vorschlagen“ zeigt bekannte Orte in der Nähe von zu Hause mit ihren Gehzeiten. Hake nur die an, zu denen du den Weg kennst: Ein Vergleich hilft nur, wenn du weißt, wie er sich anfühlt.',
       'Tippe auf einen Namen, um ihn zu ändern.',
       'Tippe auf „In Datei speichern“ und bewahre die Datei auf. Browser können gespeicherte Daten selten besuchter Seiten löschen.',
     ]],
@@ -82,6 +89,7 @@ export default {
     ['Datenschutz', [
       'Zuhause und Orte werden nur in deinem Browser gespeichert. Es gibt kein Konto und keinen eigenen Server.',
       'Zum Berechnen gehen ihre Koordinaten an den öffentlichen Routing-Server (FOSSGIS), eingetippte Adressen an die Adresssuche (Nominatim) und der sichtbare Kartenausschnitt an den Kartenserver (OpenFreeMap).',
+      '„Orte vorschlagen“ fragt außerdem Wikipedia nach bekannten Orten. Deine Position geht dorthin nur ungefähr, auf etwa 1 km gerundet.',
       'Wenn du deine genaue Adresse nicht angeben möchtest, nimm eine Straßenecke in der Nähe.',
     ]],
   ],

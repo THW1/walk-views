@@ -51,6 +51,10 @@ class Services:
             return send({"version": 8, "sources": {"t": {"type": "raster", "tileSize": 256, "tiles": ["https://tiles.openfreemap.org/tile/{z}/{x}/{y}"]}},
                          "layers": [{"id": "bg", "type": "background", "paint": {"background-color": "#eef0ee"}},
                                     {"id": "t", "type": "raster", "source": "t"}]})
+        if u.hostname.endswith(".wikipedia.org"):
+            near = lambda title, m, type: {"title": title, "lat": 53.55 + m / 111195, "lon": 10.0, "type": type}
+            return send({"query": {"geosearch": [near("Town", 100, "city"), near("Far Tower (Town)", 2000, "landmark"), near("Town Hall", 800, "building"),
+                                                 near("Same as A", 560, "landmark"), near(EVIL, 1200, None)]}})
         if name == "search":
             hits = {"hotel": [{"name": "Hotel One", "display_name": "Hotel One, Prague", "lat": "50.0870", "lon": "14.4200"},
                               {"name": EVIL, "display_name": EVIL, "lat": "50.09", "lon": "14.43"}],
@@ -313,6 +317,35 @@ def check_mouse_needs_no_key(open_, go):
     _, _, page = open_(OWN); before = page.evaluate("caught[1].getZoom()")
     box = page.locator("#homemap").bounding_box(); page.mouse.move(box["x"] + 200, box["y"] + 200); page.mouse.wheel(0, -400); page.wait_for_timeout(800)
     assert page.evaluate("caught[1].getZoom()") > before + 0.2
+
+def check_suggestions(open_, go):
+    services, _, page = open_(OWN, locale="de-DE"); page.click("#tab-places")
+    asked = lambda: [c for c in services.calls if c[1].endswith("wikipedia.org")]
+    assert not asked(), "asked Wikipedia without being told to"
+    page.click("#suggest"); page.wait_for_selector("#hints li"); page.wait_for_timeout(500)
+    rows = page.locator("#hints li").all_inner_texts()
+    assert [r.split("\n")[0] for r in rows] == ["Town Hall", EVIL, "Far Tower"] and "12 min" in rows[0], rows   # by walking time; no towns, nothing twice
+    q = asked()[0]; assert q[1] == "de.wikipedia.org" and q[3]["gscoord"] == ["53.55|10"] and q[3]["origin"] == ["*"], q
+    page.click("#hints li >> nth=0"); page.click("#hints li >> nth=2"); page.wait_for_timeout(2500)
+    assert stored(page) == ["A", "B", "Town Hall", "Far Tower"], stored(page)
+    assert page.locator("#hints input:checked").count() == 2 and page.locator("#list li").count() == 4
+    page.click("#hints li >> nth=0"); page.wait_for_timeout(300); assert stored(page) == ["A", "B", "Far Tower"]
+    page.click("#list li:nth-child(3) button"); page.wait_for_timeout(300); assert page.locator("#hints input:checked").count() == 0
+    assert len(asked()) == 1, "one request must do"
+    page.click("#suggest"); assert page.locator("#hints").is_hidden()
+    services.fail = "api.php"; page.click("#suggest"); page.wait_for_selector("text=Wikipedia ist ausgelastet")
+    services.fail = None; page.click("text=Erneut versuchen"); page.wait_for_selector("#hints li")
+    assert not page.evaluate("window.hacked")
+
+def check_no_suggestions_without_home(open_, go):
+    _, _, page = open_(None); page.click("#tab-places"); assert page.locator("#suggest").is_disabled()
+    page.click("#tab-help"); page.click("#helpexample"); page.click("#tab-places"); assert page.locator("#suggest").is_disabled()
+
+def check_home_is_rounded_for_wikipedia(open_, go):
+    own = {**OWN, "home": P("Home", 53.55678, 10.01234)}
+    services, _, page = open_(own); page.click("#tab-places"); page.click("#suggest"); page.wait_for_selector("#hints li")
+    sent = [str(c[3]) for c in services.calls if c[1].endswith("wikipedia.org")]
+    assert sent and all("53.56|10.01" in s and "5678" not in s for s in sent), sent
 
 def stored(page): return [p["name"] for p in json.loads(page.evaluate("localStorage.getItem('walk-views')"))["places"]]
 

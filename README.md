@@ -41,6 +41,7 @@ Copy `site/lang/en.js`, translate it, and add it to the imports and `LANGUAGES` 
 
 Home and places are stored in your browser only. Their coordinates are sent to the public routing
 server, typed addresses to the address search, and the visible map section to the map server.
+“Suggest places” also asks Wikipedia for landmarks, with the position of home rounded to about 1 km.
 
 ## Deployment (GitHub Pages)
 
@@ -52,6 +53,7 @@ One-time setting: *Settings → Pages → Build and deployment → Source: GitHu
 - Code: MIT (`LICENSE`). MapLibre GL JS: BSD-3-Clause (`site/vendor/maplibre-LICENSE.txt`)
 - Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL; map by [OpenFreeMap](https://openfreemap.org)
 - Walking times and routes: [Valhalla](https://github.com/valhalla/valhalla), public server run by [FOSSGIS e.V.](https://www.fossgis.de) under fair use
+- Suggested places: [Wikipedia](https://www.wikipedia.org) (GeoSearch of the MediaWiki API), only on request
 - Address search: [Nominatim](https://nominatim.org), at most one request per second, none while typing
 
 These are donated services. For heavier use, run your own Valhalla and change the address in `site/services.js` and in the security policy of `site/index.html`.
