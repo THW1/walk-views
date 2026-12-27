@@ -105,7 +105,7 @@ test('landmarks from a real Wikipedia answer', () => {
     'Hamburger Kunsthalle', 'Hamburg Hauptbahnhof', 'Elbphilharmonie', 'Hauptkirche Sankt Michaelis']);
   assert.deepEqual(Object.keys(c.landmarks(query.geosearch)[0]), ['name', 'lat', 'lon']);
   const many = Array.from({ length: 40 }, (_, i) => ({ title: `L${i}`, lat: 1, lon: i / 100, type: null }));
-  assert.equal(c.landmarks(many).length, 15);
+  assert.equal(c.landmarks(many).length, 20);
   assert.equal(c.landmarks([{ title: '(Untitled)', lat: 1, lon: 1 }])[0].name, '(Untitled)');
 });
 

@@ -64,11 +64,12 @@ export function decodeLine(text) {
   return line;
 }
 
-// Wikipedia's hits ({title, lat, lon, type}, most relevant first) -> up to 15 places one can walk to.
+// Wikipedia's hits ({title, lat, lon, type}, most relevant first) -> up to 20 places one can walk to
+// (with 15, Hamburg lost the Elbphilharmonie to publishers and universities).
 // Towns, rivers and the like have a point too, but it stands for an area. Publishers and courts are
 // "landmark" like a museum and stay in: the user ticks what is known.
 const AREAS = ['country', 'state', 'adm1st', 'adm2nd', 'adm3rd', 'city', 'isle', 'waterbody', 'river', 'mountain', 'forest', 'glacier', 'event', 'satellite'];
-export const landmarks = hits => hits.filter(h => !AREAS.includes(h.type)).slice(0, 15)
+export const landmarks = hits => hits.filter(h => !AREAS.includes(h.type)).slice(0, 20)
   .map(({ title, lat, lon }) => ({ name: title.replace(/ \([^()]*\)$/, ''), lat, lon }));
 
 // CTX: Decides the headline and which walk is drawn.
