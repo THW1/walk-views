@@ -1,0 +1,87 @@
+// === CONTEXT ===
+// Purpose:     All requests to foreign services: walking times, routes and reach areas
+//              (Valhalla), address search (Nominatim).
+// Decisions:   One request per second and service, in order. Nominatim's policy demands it;
+//              the public Valhalla server is donated and rate-limited.
+//              A waiting request is dropped when its answer is no longer wanted, so quick
+//              edits do not pile up.
+//              GET with ?json= instead of POST: a plain request without CORS preflight.
+// Constraints: Nominatim forbids search while typing: call search() on submit only.
+//              It identifies the app by the Referer header, so the page must not suppress it.
+//              Hosts here must also be listed in the Content-Security-Policy of index.html.
+// Invariants:  To use an own Valhalla server, VALHALLA (and the policy) is all that changes.
+// Related:     app.js calls this; line decoding is in core.js.
+// === END CONTEXT ===
+import { decodeLine, toLocal } from './core.js';
+
+const VALHALLA = 'https://valhalla1.openstreetmap.de';
+const NOMINATIM = 'https://nominatim.openstreetmap.org';
+const GAP_MS = 1000;
+const TIMEOUT_MS = 20000;
+const MAX_TIMES_M = 29000;                 // the server refuses the whole table if one place is over 30 km away (seen 2026-12-27)
+
+const queues = {};
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// Resolves to undefined when the answer is no longer wanted.
+function get(host, service, path, wanted = () => true) {
+  const q = queues[host] ??= { tail: Promise.resolve(), last: -Infinity };
+  const run = q.tail.then(async () => {
+    if (!wanted()) return undefined;
+    await sleep(q.last + GAP_MS - performance.now());
+    if (!wanted()) return undefined;
+    q.last = performance.now();
+    let res;
+    try {
+      res = await fetch(host + path, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+    } catch {
+      throw new Error(`${service} does not answer. Are you online?`);
+    }
+    if (res.status === 429) throw new Error(`${service} is busy. Please wait a minute.`);
+    const body = await res.json().catch(() => null);
+    if (!res.ok) {
+      // Valhalla: 154 = too far apart, 170/171/442 = no walkable connection
+      if ([154, 170, 171, 442].includes(body?.error_code)) throw new Error('No walking route found, or too far apart.');
+      throw new Error(`${service} reports an error (${res.status}).`);
+    }
+    return body;
+  });
+  q.tail = run.catch(() => {});
+  return run;
+}
+
+const at = ({ lat, lon }) => ({ lat, lon });
+const valhalla = (action, body, wanted) =>
+  get(VALHALLA, 'The routing service', `/${action}?json=${encodeURIComponent(JSON.stringify({ ...body, costing: 'pedestrian' }))}`, wanted);
+
+// -> {time (s), km, line [[lon, lat]]}
+export async function walk(from, to, wanted) {
+  const r = await valhalla('route', { locations: [at(from), at(to)], directions_type: 'none' }, wanted);
+  return r && { time: r.trip.summary.time, km: r.trip.summary.length, line: r.trip.legs.flatMap(l => decodeLine(l.shape)) };
+}
+
+// -> seconds per target, null where there is no way on foot
+export async function walkTimes(from, targets, wanted) {
+  const near = targets.filter(t => Math.hypot(...toLocal([t.lon, t.lat], from)) < MAX_TIMES_M);
+  if (!near.length) return targets.map(() => null);
+  const r = await valhalla('sources_to_targets', { sources: [at(from)], targets: near.map(at) }, wanted);
+  return r && targets.map(t => r.sources_to_targets[0][near.indexOf(t)]?.time ?? null);
+}
+
+// -> {10: geometry, 20: ..., 30: ...}
+export async function reach(from, minutes, wanted) {
+  const r = await valhalla('isochrone',
+    { locations: [at(from)], contours: minutes.map(time => ({ time })), polygons: true, generalize: 20 }, wanted);
+  return r && Object.fromEntries(r.features.map(f => [f.properties.contour, f.geometry]));
+}
+
+// near: optional {lat, lon} that ranks close results first; rounded, as Nominatim need not know it exactly
+export async function search(text, near) {
+  const q = new URLSearchParams({ format: 'jsonv2', limit: 5, q: text });
+  if (near) {
+    const [x, y] = [Math.round(near.lon * 5) / 5, Math.round(near.lat * 5) / 5];
+    q.set('viewbox', [x - 0.3, y + 0.3, x + 0.3, y - 0.3].join());
+  }
+  const r = await get(NOMINATIM, 'The address search', `/search?${q}`);
+  return r.map(p => ({ name: p.name || p.display_name.split(',').slice(0, 2).join(','), detail: p.display_name, lat: +p.lat, lon: +p.lon }));
+}

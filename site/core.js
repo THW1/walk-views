@@ -1,0 +1,99 @@
+// === CONTEXT ===
+// Purpose:     Calculations of Walk Views without any browser or network code: equal ground
+//              scale on two maps, moving a shape from one city to another, matching a walk.
+// Decisions:   Match on walking time, not on distance: rivers, rail lines and
+//              detours decide whether a walk feels short.
+//              Shapes move through a local flat plane (metres east/north) instead of map
+//              pixels; pixels would stretch them by cos(latitude) between cities.
+// Constraints: MapLibre counts zoom for 512 px tiles (Leaflet/OSM raster: 256).
+//              Valhalla encodes lines with 6 digits, Google's polyline format uses 5.
+// Invariants:  Points are {lat, lon}; coordinates in shapes are [lon, lat] as in GeoJSON.
+// Tests:       node --test tools/test_core.js
+// Limitations: Flat plane is good to 0.5 % within 5 km; not meant for longer distances.
+// === END CONTEXT ===
+const R = 6371008.8;                       // mean Earth radius in m
+const C = 40075016.686;                    // equator in m, as used by the web Mercator tiles
+const rad = Math.PI / 180;
+export const SAME = 0.15;                  // up to this time difference two walks count as alike (a guess, see DESIGN 5)
+export const DEFAULT_LIMIT = 25;           // minutes
+export const MAX_PLACES = 50;
+
+export const metresPerPixel = (zoom, lat) => C * Math.cos(lat * rad) / (512 * 2 ** zoom);
+export const zoomForScale = (mpp, lat) => Math.log2(C * Math.cos(lat * rad) / (512 * mpp));
+export const lockedZoom = (zoom, lat, otherLat) => zoom + Math.log2(Math.cos(otherLat * rad) / Math.cos(lat * rad));
+
+export const toLocal = ([lon, lat], o) => [(lon - o.lon) * rad * R * Math.cos(o.lat * rad), (lat - o.lat) * rad * R];
+export const fromLocal = ([x, y], o) => [o.lon + x / (rad * R * Math.cos(o.lat * rad)), o.lat + y / (rad * R)];
+
+export function moveShape(coords, from, to) {
+  return typeof coords[0] === 'number'
+    ? fromLocal(toLocal(coords, from), to)
+    : coords.map(part => moveShape(part, from, to));
+}
+
+// Largest east/north offsets of a shape from its origin, in metres.
+export function extent(coords, origin) {
+  if (typeof coords[0] === 'number') return toLocal(coords, origin).map(Math.abs);
+  return coords.map(p => extent(p, origin)).reduce((a, b) => [Math.max(a[0], b[0]), Math.max(a[1], b[1])], [0, 0]);
+}
+
+export function decodeLine(text) {
+  const line = [];
+  let i = 0, lat = 0, lon = 0;
+  const next = () => {
+    let shift = 0, value = 0, byte;
+    do {
+      byte = text.charCodeAt(i++) - 63;
+      value |= (byte & 31) << shift;
+      shift += 5;
+    } while (byte >= 32);
+    return value & 1 ? ~(value >> 1) : value >> 1;
+  };
+  while (i < text.length) {
+    lat += next();
+    lon += next();
+    line.push([lon / 1e6, lat / 1e6]);
+  }
+  return line;
+}
+
+// time in seconds; places [{name, time}], time null = not reachable on foot.
+export function matchWalk(time, places) {
+  const known = places.filter(p => p.time != null).sort((a, b) => a.time - b.time);
+  if (!known.length) return { kind: 'none', places: [] };
+  const off = p => Math.abs(p.time - time);   // same measure as SAME below, or a place within the limit can lose
+  const best = known.reduce((a, b) => (off(b) < off(a) ? b : a));
+  if (off(best) <= SAME * time) return { kind: 'like', places: [best] };
+  const lower = known.filter(p => p.time < time).pop();
+  const upper = known.find(p => p.time > time);
+  if (lower && upper) return { kind: 'between', places: [lower, upper] };
+  if (upper) return { kind: 'shorter', places: [upper] };
+  return { kind: 'longer', places: [lower], factor: time / lower.time };
+}
+
+export const makeBackup = ({ home, places, limit }) => JSON.stringify({ v: 1, home, places, limit }, null, 1);
+
+export function parseBackup(text) {
+  const fail = why => { throw new Error(`Not a Walk Views backup file: ${why}`); };
+  let d;
+  try { d = JSON.parse(text); } catch { fail('no valid JSON'); }
+  if (d?.v !== 1 || !Array.isArray(d.places)) fail('unknown format');
+  if (d.places.length > MAX_PLACES) fail(`more than ${MAX_PLACES} places`);
+  const point = p => {
+    if (typeof p?.name !== 'string' || !Number.isFinite(p.lat) || !Number.isFinite(p.lon)
+      || Math.abs(p.lat) > 85 || Math.abs(p.lon) > 180) fail('a place is incomplete');
+    return { name: p.name.slice(0, 80), lat: p.lat, lon: p.lon };
+  };
+  return {
+    home: d.home ? point(d.home) : null,
+    places: d.places.map(point),
+    limit: Number.isInteger(d.limit) && d.limit >= 5 && d.limit <= 90 ? d.limit : DEFAULT_LIMIT,
+  };
+}
+
+export function fmtMin(seconds) {
+  const m = Math.max(1, Math.round(seconds / 60));
+  if (m < 60) return `${m} min`;
+  return `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`;
+}
+export const fmtKm = km => (km < 0.95 ? `${Math.round(km * 100) * 10} m` : `${km.toFixed(1)} km`);

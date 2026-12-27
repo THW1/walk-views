@@ -1,0 +1,51 @@
+# === CONTEXT ===
+# Purpose:     Test the calculations on every push and pull request; publish site/ as
+#              GitHub Pages on pushes to main.
+# Decisions:   No build step: site/ is served as is. The browser test (tools/test_page.py)
+#              is run by hand; it needs Chrome and takes over a minute.
+#              A failing test blocks the deployment (deploy needs test).
+# Constraints: Repo setting Pages -> Source must be "GitHub Actions".
+# === END CONTEXT ===
+name: Pages
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: node --test tools/test_core.js
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v5
